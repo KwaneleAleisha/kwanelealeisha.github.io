@@ -7,25 +7,32 @@
   "observability": {
     "enabled": false
   },
-  // Non-secret local development defaults only.
-  // Do NOT place secrets in this file. Use .dev.vars locally (gitignored)
-  // and Cloudflare secrets only after remote provisioning is approved.
+  // Development environment variables.
+  // Never put secrets in this file.
   "vars": {
     "ENVIRONMENT": "development",
     "API_VERSION": "v1",
     "FRONTEND_ORIGIN": "http://localhost:5173",
     "ALLOWED_ORIGINS": "http://127.0.0.1:5173"
   },
-  // Local D1 binding for Wrangler dev and local migrations.
-  // Placeholder database_id is for local development only — no remote D1 exists yet.
+  // Development D1 database.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "kwanele-portfolio-db-dev",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "d3d96512-02c9-47f0-ade3-862ec97b9ff6",
       "migrations_dir": "migrations"
     }
   ],
+  // Development R2 media bucket.
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "kwanele-portfolio-media-dev"
+    }
+  ],
+  // Production configuration.
+  // Production resources must be provisioned separately.
   "env": {
     "production": {
       "name": "kwanele-portfolio-api-prod",
@@ -34,7 +41,8 @@
         "API_VERSION": "v1",
         "FRONTEND_ORIGIN": "https://kwanelealeisha.github.io"
       },
-      // Placeholder database_id — replace only after explicit production provisioning approval.
+      // Production D1 placeholder.
+      // Replace only after explicit production provisioning approval.
       "d1_databases": [
         {
           "binding": "DB",
