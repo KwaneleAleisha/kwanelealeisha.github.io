@@ -1,6 +1,6 @@
 export type ProjectStatus = 'draft' | 'published' | 'archived';
 
-export type VideoProvider = 'google_drive';
+export type VideoProvider = 'google_drive' | 'r2';
 
 export type AuditOutcome = 'success' | 'failure' | 'denied';
 

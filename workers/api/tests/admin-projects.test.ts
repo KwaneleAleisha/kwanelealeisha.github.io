@@ -18,6 +18,7 @@ const authEnv: Env = {
 
 async function clearData(): Promise<void> {
   await env.DB.batch([
+    env.DB.prepare('DELETE FROM media_assets'),
     env.DB.prepare('DELETE FROM project_images'),
     env.DB.prepare('DELETE FROM project_videos'),
     env.DB.prepare('DELETE FROM projects'),
@@ -252,5 +253,45 @@ describe('admin project management', () => {
     expect(invalid.status).toBe(400);
     const activeRestore = await request(`/api/v1/admin/projects/${project.id}/restore`, { method: 'POST', body: '{}' });
     expect(activeRestore.status).toBe(409);
+  });
+
+  it('permanently deletes a trashed project and its owned media without touching unrelated media', async () => {
+    const media = env.MEDIA;
+    if (!media) throw new Error('Media test binding is unavailable.');
+    const created = await request('/api/v1/admin/projects', { method: 'POST', body: JSON.stringify(payload) });
+    const project = (await created.json<ApiSuccessResponse<AdminProject>>()).data;
+    const unrelatedMediaId = 'unrelated-media';
+    const ownedMediaId = 'owned-media';
+    await media.put('media/unrelated.webp', new Uint8Array([1, 2, 3]), { httpMetadata: { contentType: 'image/webp' } });
+    await media.put('media/owned.webp', new Uint8Array([4, 5, 6]), { httpMetadata: { contentType: 'image/webp' } });
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO media_assets (id, object_key, original_filename, mime_type, media_type, size_bytes, project_id, alt_text, display_order, is_thumbnail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(unrelatedMediaId, 'media/unrelated.webp', 'unrelated.webp', 'image/webp', 'image', 3, null, '', 0, 0, new Date().toISOString()),
+      env.DB.prepare(`INSERT INTO media_assets (id, object_key, original_filename, mime_type, media_type, size_bytes, project_id, alt_text, display_order, is_thumbnail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(ownedMediaId, 'media/owned.webp', 'owned.webp', 'image/webp', 'image', 3, project.id, '', 0, 1, new Date().toISOString()),
+    ]);
+    await request(`/api/v1/admin/projects/${project.id}`, { method: 'DELETE' });
+    const permanent = await request(`/api/v1/admin/projects/${project.id}/permanent`, { method: 'DELETE' });
+    expect(permanent.status).toBe(200);
+    expect(await env.DB.prepare('SELECT id FROM projects WHERE id = ?').bind(project.id).first()).toBeNull();
+    expect(await env.DB.prepare('SELECT id FROM media_assets WHERE id = ?').bind(ownedMediaId).first()).toBeNull();
+    expect(await env.DB.prepare('SELECT id FROM media_assets WHERE id = ?').bind(unrelatedMediaId).first()).not.toBeNull();
+    expect(await media.get('media/owned.webp')).toBeNull();
+    expect(await media.get('media/unrelated.webp')).not.toBeNull();
+    const audit = await env.DB.prepare('SELECT action FROM admin_audit_events WHERE resource_id = ? ORDER BY created_at ASC').bind(project.id).all<{ action: string }>();
+    expect(audit.results.map((event) => event.action)).toContain('project.permanently_deleted');
+  });
+
+  it('archives and unarchives projects using the deployed schema columns', async () => {
+    const created = await request('/api/v1/admin/projects', { method: 'POST', body: JSON.stringify(payload) });
+    const project = (await created.json<ApiSuccessResponse<AdminProject>>()).data;
+    const archived = await request(`/api/v1/admin/projects/${project.id}/archive`, { method: 'POST', body: '{}' });
+    expect(archived.status).toBe(200);
+    expect((await archived.json<ApiSuccessResponse<AdminProject>>()).data.status).toBe('archived');
+    expect((await fetchWorker(`https://api.example.test/api/v1/projects/${project.slug}`)).status).toBe(404);
+    const unarchived = await request(`/api/v1/admin/projects/${project.id}/unarchive`, { method: 'POST', body: '{}' });
+    expect((await unarchived.json<ApiSuccessResponse<AdminProject>>()).data.status).toBe('draft');
+    const row = await env.DB.prepare('SELECT status, archived_at, archived_by FROM projects WHERE id = ?').bind(project.id).first<{ status: string; archived_at: string | null; archived_by: string | null }>();
+    expect(row).toMatchObject({ status: 'draft', archived_at: null, archived_by: null });
   });
 });

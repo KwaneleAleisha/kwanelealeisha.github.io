@@ -259,13 +259,24 @@ function mapProjectVideoRow(row: ProjectVideoRow): PublicProjectVideo {
   };
 }
 
+function mapMediaVideo(asset: MediaAssetRow): PublicProjectVideo {
+  return {
+    id: asset.id,
+    provider: 'r2',
+    embedUrl: buildPublicMediaUrl(asset.id),
+    title: asset.original_filename,
+    displayOrder: asset.display_order,
+  };
+}
+
 export function mapProjectRowToPublic(
   row: ProjectRow,
   imageRows: readonly ProjectImageRow[],
   videoRows: readonly ProjectVideoRow[],
+  mediaVideos: readonly MediaAssetRow[] = [],
 ): PublicProject {
   const images = imageRows.map(mapProjectImageRow);
-  const videos = videoRows.map(mapProjectVideoRow);
+  const videos = [...videoRows.map(mapProjectVideoRow), ...mediaVideos.map(mapMediaVideo)].sort((left, right) => left.displayOrder - right.displayOrder);
   const thumbnail = images.find((image) => image.isThumbnail) ?? null;
 
   return {
@@ -318,6 +329,7 @@ export async function getPublishedProjects(
         row,
         [...(imagesByProject.get(row.id) ?? []), ...(mediaByProject.get(row.id) ?? []).filter((asset) => asset.media_type === 'image').map((asset) => ({ id: asset.id, project_id: row.id, object_key: asset.id, alt_text: asset.alt_text, mime_type: asset.mime_type, size_bytes: asset.size_bytes, display_order: asset.display_order, is_thumbnail: asset.is_thumbnail, created_at: asset.created_at }))],
         videosByProject.get(row.id) ?? [],
+        (mediaByProject.get(row.id) ?? []).filter((asset) => asset.media_type === 'video'),
       ),
     );
 
@@ -383,5 +395,6 @@ export async function getPublishedProjectBySlug(
     row,
     [...(imagesByProject.get(row.id) ?? []), ...(mediaByProject.get(row.id) ?? []).filter((asset) => asset.media_type === 'image').map((asset) => ({ id: asset.id, project_id: row.id, object_key: asset.id, alt_text: asset.alt_text, mime_type: asset.mime_type, size_bytes: asset.size_bytes, display_order: asset.display_order, is_thumbnail: asset.is_thumbnail, created_at: asset.created_at }))],
     videosByProject.get(row.id) ?? [],
+    (mediaByProject.get(row.id) ?? []).filter((asset) => asset.media_type === 'video'),
   );
 }

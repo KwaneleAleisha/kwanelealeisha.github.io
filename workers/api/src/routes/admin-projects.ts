@@ -10,6 +10,7 @@ import {
   listAdminProjectData,
   parseAdminProjectBody,
   restoreAdminProject,
+  permanentlyDeleteAdminProject,
   updateAdminProject,
   archiveAdminProject,
   restoreArchivedProject,
@@ -81,6 +82,11 @@ async function handleRestore(context: RequestContext): Promise<Response> {
   if (id === undefined || id.length === 0) throw HttpError.notFound('Project not found.');
   return jsonSuccess(await restoreAdminProject(context.env, githubUserId, id), { requestId: context.requestId });
 }
+async function handlePermanentDelete(context: RequestContext): Promise<Response> {
+  const user = await requireWriteSession(context);
+  await permanentlyDeleteAdminProject(context.env, user, context.params.id ?? '');
+  return jsonSuccess({ deleted: true, permanent: true }, { requestId: context.requestId });
+}
 
 async function handleArchive(context: RequestContext): Promise<Response> {
   const user = await requireWriteSession(context);
@@ -112,6 +118,7 @@ export function registerAdminProjectRoutes(router: Router): void {
   router.post(`${API_BASE_PATH}/admin/projects/:id/unpublish`, safeAdminHandler((context) => handlePublish(context, false)));
   router.delete(`${API_BASE_PATH}/admin/projects/:id`, safeAdminHandler(handleDelete));
   router.post(`${API_BASE_PATH}/admin/projects/:id/restore`, safeAdminHandler(handleRestore));
+  router.delete(`${API_BASE_PATH}/admin/projects/:id/permanent`, safeAdminHandler(handlePermanentDelete));
   router.post(`${API_BASE_PATH}/admin/projects/:id/archive`, safeAdminHandler(handleArchive));
   router.post(`${API_BASE_PATH}/admin/projects/:id/unarchive`, safeAdminHandler(handleUnarchive));
 }

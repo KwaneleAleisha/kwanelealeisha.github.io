@@ -97,6 +97,9 @@ export const projectsApi = {
   unpublish: (id) => apiRequest(`/admin/projects/${encodeURIComponent(id)}/unpublish`, { method: "POST", body: JSON.stringify({}) }),
   remove: (id) => apiRequest(`/admin/projects/${encodeURIComponent(id)}`, { method: "DELETE" }),
   restore: (id) => apiRequest(`/admin/projects/${encodeURIComponent(id)}/restore`, { method: "POST", body: JSON.stringify({}) }),
+  archive: (id) => apiRequest(`/admin/projects/${encodeURIComponent(id)}/archive`, { method: "POST", body: JSON.stringify({}) }),
+  unarchive: (id) => apiRequest(`/admin/projects/${encodeURIComponent(id)}/unarchive`, { method: "POST", body: JSON.stringify({}) }),
+  permanentDelete: (id) => apiRequest(`/admin/projects/${encodeURIComponent(id)}/permanent`, { method: "DELETE" }),
 };
 
 export const mediaApi = {

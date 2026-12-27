@@ -5,6 +5,7 @@ import {
   listAdminProjects,
   listProjectImagesByProjectIds,
   listProjectVideosByProjectIds,
+  permanentlyDeleteProject,
   restoreProjectWithAudit,
   updateProjectWithAudit,
   type AdminProjectListParams,
@@ -29,6 +30,7 @@ import { HttpError } from '../utils/http-error';
 import { generateId } from '../utils/ids';
 import { nowUtcIso } from '../utils/timestamps';
 import { buildPublicMediaUrl, parseTechnologiesJson } from './project.service';
+import { listMediaForProjects } from '../repositories/media.repository';
 
 const MAX_TEXT_LENGTH = 10_000;
 const MAX_TITLE_LENGTH = 300;
@@ -214,7 +216,7 @@ export async function archiveAdminProject(env: Env, githubUserId: string, id: st
   const existing = await findAdminProjectById(env.DB, id);
   if (existing === null) throw HttpError.notFound('Project not found.');
   const now = nowUtcIso();
-  const ok = await updateProjectWithAudit(env.DB, id, { status: 'archived', archived_at: now, archived_by: githubUserId, updated_at: now }, audit(githubUserId, 'project.archived', id, {}));
+  const ok = await updateProjectWithAudit(env.DB, id, { archived_at: now, archived_by: githubUserId, updated_at: now }, audit(githubUserId, 'project.archived', id, {}));
   if (!ok) throw HttpError.notFound('Project not found.');
   return loadProject(env, id);
 }
@@ -224,7 +226,7 @@ export async function restoreArchivedProject(env: Env, githubUserId: string, id:
   if (existing === null) throw HttpError.notFound('Project not found.');
   if (existing.status !== 'archived') throw HttpError.conflict('Project is not archived.');
   const now = nowUtcIso();
-  const ok = await updateProjectWithAudit(env.DB, id, { status: 'draft', archived_at: null, archived_by: null, updated_at: now }, audit(githubUserId, 'project.unarchived', id, {}));
+  const ok = await updateProjectWithAudit(env.DB, id, { archived_at: null, archived_by: null, updated_at: now }, audit(githubUserId, 'project.unarchived', id, {}));
   if (!ok) throw HttpError.notFound('Project not found.');
   return loadProject(env, id);
 }
@@ -322,6 +324,7 @@ function assertPublishable(row: ProjectRow): void {
 export async function changeProjectPublication(env: Env, githubUserId: string, id: string, publish: boolean): Promise<AdminProject> {
   const existing = await findAdminProjectById(env.DB, id);
   if (existing === null) throw HttpError.notFound('Project not found.');
+  if (existing.archived_at !== null) throw HttpError.conflict('Unarchive the project before changing publication status.');
   if (publish) assertPublishable(existing);
   if ((publish && existing.status === 'published') || (!publish && existing.status === 'draft')) return loadProject(env, id);
   const now = nowUtcIso();
@@ -351,6 +354,24 @@ export async function restoreAdminProject(env: Env, githubUserId: string, id: st
   );
   if (!restored) throw HttpError.notFound('Project not found.');
   return loadProject(env, id);
+}
+
+export async function permanentlyDeleteAdminProject(env: Env, githubUserId: string, id: string): Promise<void> {
+  const existing = await findAdminProjectById(env.DB, id, true);
+  if (existing === null || existing.deleted_at === null) throw HttpError.notFound('Project not found in trash.');
+  const [mediaAssets, legacyImages] = await Promise.all([
+    listMediaForProjects(env.DB, [id]),
+    listProjectImagesByProjectIds(env.DB, [id]),
+  ]);
+  const assets = mediaAssets.get(id) ?? [];
+  const objectKeys = [
+    ...assets.map((asset) => asset.object_key),
+    ...(legacyImages.get(id) ?? []).map((image) => image.object_key),
+  ];
+  const deleted = await permanentlyDeleteProject(env.DB, id, assets.map((asset) => asset.id), audit(githubUserId, 'project.permanently_deleted', id, {}));
+  if (!deleted) throw HttpError.notFound('Project not found in trash.');
+  const media = env.MEDIA;
+  if (media) await Promise.all(objectKeys.map((objectKey) => media.delete(objectKey)));
 }
 
 export async function parseAdminProjectBody(request: Request): Promise<Record<string, unknown>> { return readBody(request); }
