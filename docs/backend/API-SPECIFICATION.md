@@ -81,7 +81,7 @@ Responsibilities:
 2. Reject expired or previously used state values.
 3. Exchange the authorization code server-side.
 4. Retrieve the authenticated GitHub profile.
-5. Verify the GitHub username using the server-side administrator allowlist.
+5. Verify the authenticated numeric GitHub user ID using the server-side administrator allowlist.
 6. Reject unauthorized accounts.
 7. Create a short-lived, single-use login ticket if the authentication proof of concept uses that flow.
 8. Redirect to the approved frontend origin.
@@ -90,7 +90,7 @@ The authorization code and GitHub client secret must never be exposed to fronten
 
 ### POST `/auth/session/exchange`
 
-Proposed endpoint for exchanging a short-lived login ticket within the tested embedded session-establishment context.
+Exchanges a short-lived login ticket within the tested embedded session-establishment context.
 
 Responsibilities:
 
@@ -99,25 +99,23 @@ Responsibilities:
 - Confirm that it has not previously been used.
 - Confirm the associated administrator remains authorized.
 - Consume the ticket atomically.
-- Establish the session cookie if the browser supports the selected authentication design.
+- Establish the secure HttpOnly session cookie.
 
-This endpoint is conditional on the cross-site authentication proof of concept. Its final contract must be adjusted if a different secure approach is selected.
+The cross-site cookie behavior remains subject to the browser proof of concept.
 
 ### GET `/auth/session`
 
 Returns the current authenticated administrator's session information.
 
-Example:
+The endpoint returns verified administrator identity and expiry only:
 
 ```json
 {
   "success": true,
   "data": {
-    "authenticated": true,
-    "administrator": {
-      "username": "authorized-github-user"
-    },
-    "csrfToken": "session-bound-csrf-token"
+    "githubUserId": "202992844",
+    "githubLogin": "verified-github-login",
+    "expiresAt": "2030-01-01T00:30:00.000Z"
   }
 }
 ```
@@ -125,6 +123,16 @@ Example:
 The response must not contain the raw session credential.
 
 An unauthenticated request must return HTTP `401`.
+
+### POST `/auth/session/csrf`
+
+Recovers a session-bound CSRF token for an authenticated browser tab that has
+the HttpOnly session cookie but no token in its tab-scoped `sessionStorage`.
+The request must include an active session cookie and the exact allowed
+`Origin`. The response contains the raw token for immediate storage in
+`sessionStorage`; only its SHA-256 hash is persisted. Recovered tokens are
+additive and do not invalidate another active tab's token. The endpoint does
+not replace CSRF protection on later state-changing requests.
 
 ### POST `/auth/logout`
 
@@ -182,7 +190,24 @@ Supported query parameters:
 | `featured` | Filter featured projects |
 | `search` | Search project titles and descriptions |
 | `limit` | Maximum number of returned records |
-| `cursor` | Pagination cursor |
+| `offset` | Pagination offset |
+| `deleted` | `true` includes soft-deleted projects; omitted or `false` returns active projects only |
+
+### GET `/admin/projects/stats`
+
+Returns exact aggregate counts for the authenticated administrator dashboard:
+
+```json
+{
+  "totalActiveProjects": 0,
+  "publishedProjects": 0,
+  "draftProjects": 0,
+  "featuredProjects": 0,
+  "deletedProjects": 0
+}
+```
+
+The endpoint is administrator-authenticated and does not expose statistics publicly.
 
 ### POST `/admin/projects`
 
@@ -193,7 +218,6 @@ Example request:
 ```json
 {
   "title": "Project Title",
-  "slug": "project-title",
   "description": "Project description.",
   "purpose": "Why the project was created.",
   "significance": "What makes the project important.",
@@ -214,13 +238,13 @@ Example request:
 }
 ```
 
-The API must validate the supplied data and enforce the project media limits.
+The API must validate the supplied data. There is no application-level count limit for project images or videos; the existing single-thumbnail database constraint remains enforced.
 
 New projects should default to draft status unless an explicitly authorized publishing operation is requested.
 
 ### GET `/admin/projects/:id`
 
-Returns the complete administrative representation of a project, including draft content and media references.
+Returns the complete administrative representation of a project, including drafts, deletion metadata, and media references. Authorized administrators can retrieve soft-deleted projects.
 
 ### PATCH `/admin/projects/:id`
 
@@ -232,7 +256,11 @@ The API must validate all supplied fields, enforce unique slugs, and update the 
 
 Deletes a project.
 
-Deletion must be authorized and audited. The implementation should use a safe deletion strategy that prevents accidental loss of media still referenced by another project.
+Deletion is a CSRF-protected soft delete, is audited, and preserves project media records and R2 object references.
+
+### POST `/admin/projects/:id/restore`
+
+Restores a soft-deleted project. The endpoint requires an active administrator session, an exact allowed `Origin`, and a valid session-bound CSRF token. Restoration clears `deleted_at` and `deleted_by`, preserves all project content and media, updates `updated_at`, and records a `project.restored` audit event atomically with the restoration.
 
 ## 7. Publishing and Preview
 
@@ -253,6 +281,8 @@ This endpoint must require administrator authentication.
 Draft previews must not become publicly accessible through the public project endpoints.
 
 ## 8. Media Endpoints
+
+The current Worker does not implement media upload, replacement, reordering, or deletion endpoints. The admin frontend therefore displays existing media metadata but does not expose nonfunctional upload controls. These endpoints remain a separate R2 implementation phase.
 
 ### POST `/admin/media`
 
@@ -322,8 +352,8 @@ The backend must enforce:
 - Valid project status.
 - Valid category.
 - Valid technology entries.
-- Maximum seven gallery images.
-- Maximum two external videos.
+- No application-level gallery image count limit.
+- No application-level external video count limit.
 - Valid thumbnail reference.
 - Valid GitHub and live demonstration URLs.
 - Valid Google Drive video embed references.

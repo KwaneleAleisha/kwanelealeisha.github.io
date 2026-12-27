@@ -10,8 +10,16 @@ import { site } from "./data/site";
 import MotionEffects from "./components/layout/MotionEffects";
 import { useRef } from "react";
 import MobileBottomNav from "./components/layout/MobileBottomNav";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { AuthProvider } from "./admin/auth/AuthProvider";
+import ProtectedRoute from "./admin/auth/ProtectedRoute";
+import AdminLayout from "./admin/layout/AdminLayout";
+import AdminLogin from "./admin/pages/AdminLogin";
+import AdminDashboard from "./admin/pages/AdminDashboard";
+import AdminProjects from "./admin/pages/AdminProjects";
+import ProjectForm from "./admin/pages/ProjectForm";
 
-function App() {
+function PublicPortfolio() {
   const appRoot = useRef(null);
 
   return (
@@ -31,6 +39,23 @@ function App() {
       <MobileBottomNav />
     </div>
   );
+}
+
+function App() {
+  return <BrowserRouter><AuthProvider><Routes>
+    <Route path="/" element={<PublicPortfolio />} />
+    <Route path="/admin/login" element={<AdminLogin />} />
+    <Route element={<ProtectedRoute />}>
+      <Route path="/admin" element={<AdminLayout />}>
+        <Route index element={<AdminDashboard />} />
+        <Route path="projects" element={<AdminProjects />} />
+        <Route path="projects/new" element={<ProjectForm />} />
+        <Route path="projects/:id/edit" element={<ProjectForm />} />
+        <Route path="trash" element={<AdminProjects trash />} />
+      </Route>
+    </Route>
+    <Route path="*" element={<Navigate to="/" replace />} />
+  </Routes></AuthProvider></BrowserRouter>;
 }
 
 export default App;

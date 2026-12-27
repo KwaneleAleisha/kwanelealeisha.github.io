@@ -48,7 +48,7 @@
 | `is_thumbnail` | INTEGER | Boolean 0/1 |
 | `created_at` | TEXT | UTC |
 
-Enforce a maximum of seven images per project in application logic and test it. The thumbnail should preferably reference one of the project's image records rather than duplicate the file.
+There is no application-level maximum number of images. The thumbnail should preferably reference one of the project's image records rather than duplicate the file.
 
 ### `project_videos`
 
@@ -62,7 +62,7 @@ Enforce a maximum of seven images per project in application logic and test it. 
 | `display_order` | INTEGER | Order |
 | `created_at` | TEXT | UTC |
 
-Enforce no more than two videos per project.
+There is no application-level maximum number of videos per project.
 
 ### `admin_sessions` (if database-backed sessions are selected)
 
@@ -114,13 +114,13 @@ Recommended:
 
 ## Deletion behavior
 
-Deleting a project should:
-1. Load its image object keys.
-2. Delete the project and dependent metadata in D1 using a transaction where supported.
-3. Delete the associated R2 objects.
-4. Record an audit event.
+Deleting a project through the admin API is a soft delete:
+1. Set `deleted_at` and `deleted_by` on the project and record an audit event atomically in D1.
+2. Preserve project content, image/video metadata, and R2 object references.
+3. Exclude the project from public and ordinary administrator listings.
+4. Allow an authenticated administrator to restore it by clearing the deletion metadata, preserving its status and publication timestamp.
 
-Because D1 and R2 do not share a transaction, design for partial failure. A cleanup job or retryable deletion record may be needed so failed object deletion does not leave permanent orphaned files.
+No R2 deletion occurs during soft deletion or restoration, so media remains intact.
 
 ## Migration policy
 

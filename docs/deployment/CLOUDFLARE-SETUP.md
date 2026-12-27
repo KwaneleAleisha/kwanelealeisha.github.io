@@ -242,7 +242,7 @@ The frontend will communicate with the Worker through an environment variable.
 Example:
 
 ```text
-VITE_API_BASE_URL=https://<worker-name>.<account-subdomain>.workers.dev/api/v1
+VITE_API_BASE_URL=https://<worker-name>.<account-subdomain>.workers.dev
 ```
 
 The production value must be configured through the GitHub Actions deployment environment.

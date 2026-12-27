@@ -1,0 +1,71 @@
+
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "kwanele-portfolio-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": {
+    "enabled": false
+  },
+
+  // Development configuration
+  "vars": {
+    "ENVIRONMENT": "development",
+    "API_VERSION": "v1",
+    "FRONTEND_ORIGIN": "http://localhost:3000",
+    "ALLOWED_ORIGINS": "http://127.0.0.1:3000",
+    "GITHUB_OAUTH_CALLBACK_URL": "https://kwanele-portfolio-api.kwanele-portfolio.workers.dev/api/v1/auth/github/callback"
+  },
+
+  // Development D1 database
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kwanele-portfolio-db-dev",
+      "database_id": "d3d96512-02c9-47f0-ade3-862ec97b9ff6",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Development R2 bucket
+  "r2_buckets": [
+    {
+      "binding": "MEDIA",
+      "bucket_name": "kwanele-portfolio-media-dev"
+    }
+  ],
+
+  // Production configuration
+  "env": {
+    "production": {
+      "name": "kwanele-portfolio-api-prod",
+
+      "vars": {
+        "ENVIRONMENT": "production",
+        "API_VERSION": "v1",
+        "FRONTEND_ORIGIN": "https://kwanelealeisha.github.io",
+        "ALLOWED_ORIGINS": "https://kwanelealeisha.github.io",
+        "GITHUB_OAUTH_CALLBACK_URL": "https://kwanele-portfolio-api-prod.kwanele-portfolio.workers.dev/api/v1/auth/github/callback"
+      },
+
+      // Production D1 database
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "kwanele-portfolio-db-prod",
+          "database_id": "a37df6c1-0ba4-453f-b1f5-43ea5b36bee2",
+          "migrations_dir": "migrations"
+        }
+      ],
+
+      // Production R2 bucket
+      "r2_buckets": [
+        {
+          "binding": "MEDIA",
+          "bucket_name": "kwanele-portfolio-media-prod"
+        }
+      ]
+    }
+  }
+}
