@@ -63,14 +63,28 @@ export async function insertAdminSessionCsrfToken(
   sessionId: string,
   tokenHash: string,
   createdAt: string,
+  expiresAt: string,
 ): Promise<void> {
   await db
     .prepare(
       `INSERT INTO admin_session_csrf_tokens
-       (session_id, token_hash, created_at)
-       VALUES (?, ?, ?)`,
+       (session_id, token_hash, created_at, expires_at)
+       VALUES (?, ?, ?, ?)`,
     )
-    .bind(sessionId, tokenHash, createdAt)
+    .bind(sessionId, tokenHash, createdAt, expiresAt)
+    .run();
+}
+
+export async function deleteExpiredAdminSessionCsrfTokens(
+  db: D1Database,
+  now: string,
+): Promise<void> {
+  await db
+    .prepare(
+      `DELETE FROM admin_session_csrf_tokens
+       WHERE expires_at <= ?`,
+    )
+    .bind(now)
     .run();
 }
 

@@ -6,6 +6,7 @@ import {
   SESSION_LIFETIME_SECONDS,
 } from '../config/constants';
 import {
+  deleteExpiredAdminSessionCsrfTokens,
   findActiveAdminSession,
   insertAdminSessionCsrfToken,
   listAdminSessionCsrfTokenHashes,
@@ -191,6 +192,7 @@ export async function recoverCsrfToken(
   cookieHeader: string | null,
   currentTime = new Date(),
 ): Promise<CsrfTokenRecoveryResult | null> {
+  await deleteExpiredAdminSessionCsrfTokens(env.DB, currentTime.toISOString());
   const session = await resolveActiveAdminSession(env, cookieHeader, currentTime);
   if (session === null) {
     return null;
@@ -202,6 +204,7 @@ export async function recoverCsrfToken(
     session.id,
     await sha256Hex(csrfToken),
     currentTime.toISOString(),
+    session.expires_at,
   );
 
   return { csrfToken };

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseResponse } from "../src/admin/api/client.js";
-import { normalizeApiBaseUrl } from "../src/admin/api/config.js";
+import { normalizeApiBaseUrl, resolveApiConfiguration } from "../src/admin/api/config.js";
 import { mapProjectPayload } from "../src/admin/api/project-payload.js";
 
 const form = {
@@ -44,6 +44,10 @@ test("API configuration normalizes an origin and preserves an explicit API path"
 
 test("production API configuration fails closed when missing", () => {
   assert.throws(() => normalizeApiBaseUrl(undefined, "production"), /must be configured/);
+  assert.deepEqual(resolveApiConfiguration(undefined, "production"), {
+    apiBaseUrl: "",
+    error: "VITE_API_BASE_URL must be configured for production builds.",
+  });
 });
 
 test("development API configuration has an explicit local-only default", () => {

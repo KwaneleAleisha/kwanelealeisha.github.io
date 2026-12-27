@@ -22,5 +22,20 @@ export function normalizeApiBaseUrl(value, mode = "development") {
   return /\/api\/v1$/.test(origin) ? origin : `${origin}/api/v1`;
 }
 
+export function resolveApiConfiguration(value, mode = "development") {
+  try {
+    return { apiBaseUrl: normalizeApiBaseUrl(value, mode), error: "" };
+  } catch (error) {
+    return {
+      apiBaseUrl: "",
+      error: error instanceof Error ? error.message : "The admin API is not configured.",
+    };
+  }
+}
+
 const viteEnv = import.meta.env ?? {};
-export const apiBaseUrl = normalizeApiBaseUrl(viteEnv.VITE_API_BASE_URL, viteEnv.MODE);
+const configuration = resolveApiConfiguration(viteEnv.VITE_API_BASE_URL, viteEnv.MODE);
+const { apiBaseUrl } = configuration;
+const apiConfigurationError = configuration.error;
+
+export { apiBaseUrl, apiConfigurationError };

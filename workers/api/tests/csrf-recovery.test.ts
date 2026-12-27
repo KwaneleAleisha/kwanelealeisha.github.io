@@ -20,6 +20,7 @@ const authEnv: Env = {
 
 async function createSession(
   expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+  revokedAt: string | null = null,
 ): Promise<{ sessionToken: string; csrfToken: string }> {
   const sessionToken = generateSecureToken(32);
   const csrfToken = generateSecureToken(32);
@@ -30,7 +31,7 @@ async function createSession(
     csrf_token_hash: await sha256Hex(csrfToken),
     created_at: new Date('2026-12-27T10:00:00.000Z').toISOString(),
     expires_at: expiresAt,
-    revoked_at: null,
+    revoked_at: revokedAt,
   });
   return { sessionToken, csrfToken };
 }
@@ -96,6 +97,34 @@ describe('CSRF token recovery', () => {
       },
     });
     await expect(enforceCsrfProtection(requestContext(originalRequest))).resolves.toBeTruthy();
+
+    const secondRecovery = await fetchWorker(
+      new Request('https://api.example.test/api/v1/auth/session/csrf', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://kwanelealeisha.github.io',
+          Cookie: `${SESSION_COOKIE_NAME}=${session.sessionToken}`,
+        },
+      }),
+      authEnv,
+    );
+    const secondToken = (await secondRecovery.json<{ data: { csrfToken: string } }>()).data.csrfToken;
+    expect(secondToken).not.toBe(body.data.csrfToken);
+    const secondRequest = new Request('https://api.example.test/api/v1/admin/example', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://kwanelealeisha.github.io',
+        Cookie: `${SESSION_COOKIE_NAME}=${session.sessionToken}`,
+        [CSRF_TOKEN_HEADER]: secondToken,
+      },
+    });
+    await expect(enforceCsrfProtection(requestContext(secondRequest))).resolves.toBeTruthy();
+
+    const tokenRows = await env.DB
+      .prepare('SELECT COUNT(*) AS count FROM admin_session_csrf_tokens WHERE session_id = ?')
+      .bind(await sha256Hex(session.sessionToken))
+      .first<{ count: number }>();
+    expect(tokenRows?.count).toBe(2);
   });
 
   it('rejects unauthenticated, expired, and disallowed-origin recovery', async () => {
@@ -133,6 +162,74 @@ describe('CSRF token recovery', () => {
       authEnv,
     );
     expect(expiredResponse.status).toBe(401);
+
+    const revoked = await createSession(
+      new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+      new Date().toISOString(),
+    );
+    const revokedResponse = await fetchWorker(
+      new Request('https://api.example.test/api/v1/auth/session/csrf', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://kwanelealeisha.github.io',
+          Cookie: `${SESSION_COOKIE_NAME}=${revoked.sessionToken}`,
+        },
+      }),
+      authEnv,
+    );
+    expect(revokedResponse.status).toBe(401);
+  });
+
+  it('removes expired recovered tokens while preserving valid tokens and rejecting invalid ones', async () => {
+    const session = await createSession();
+    const sessionHash = await sha256Hex(session.sessionToken);
+    await env.DB.prepare(
+      `INSERT INTO admin_session_csrf_tokens
+       (session_id, token_hash, created_at, expires_at)
+       VALUES (?, ?, ?, ?)`,
+    ).bind(
+      sessionHash,
+      await sha256Hex(generateSecureToken(32)),
+      new Date('2020-01-01T00:00:00.000Z').toISOString(),
+      new Date('2020-01-01T00:00:00.000Z').toISOString(),
+    ).run();
+
+    const recovery = await fetchWorker(
+      new Request('https://api.example.test/api/v1/auth/session/csrf', {
+        method: 'POST',
+        headers: {
+          Origin: 'https://kwanelealeisha.github.io',
+          Cookie: `${SESSION_COOKIE_NAME}=${session.sessionToken}`,
+        },
+      }),
+      authEnv,
+    );
+    const token = (await recovery.json<{ data: { csrfToken: string } }>()).data.csrfToken;
+    const rows = await env.DB
+      .prepare('SELECT COUNT(*) AS count FROM admin_session_csrf_tokens WHERE session_id = ?')
+      .bind(sessionHash)
+      .first<{ count: number }>();
+    expect(rows?.count).toBe(1);
+
+    const invalidRequest = new Request('https://api.example.test/api/v1/admin/example', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://kwanelealeisha.github.io',
+        Cookie: `${SESSION_COOKIE_NAME}=${session.sessionToken}`,
+        [CSRF_TOKEN_HEADER]: generateSecureToken(32),
+      },
+    });
+    await expect(enforceCsrfProtection(requestContext(invalidRequest))).rejects.toMatchObject({ status: 403 });
+
+    const validRequest = new Request('https://api.example.test/api/v1/admin/example', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://kwanelealeisha.github.io',
+        Cookie: `${SESSION_COOKIE_NAME}=${session.sessionToken}`,
+        [CSRF_TOKEN_HEADER]: token,
+      },
+    });
+    await expect(enforceCsrfProtection(requestContext(validRequest))).resolves.toBeTruthy();
   });
 
   it('allows secure logout with a recovered token and then rejects the session', async () => {

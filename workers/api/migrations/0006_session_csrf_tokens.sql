@@ -4,6 +4,7 @@ CREATE TABLE admin_session_csrf_tokens (
   session_id TEXT NOT NULL REFERENCES admin_sessions(id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL CHECK (length(trim(token_hash)) = 64),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  expires_at TEXT NOT NULL CHECK (length(trim(expires_at)) > 0),
   PRIMARY KEY (session_id, token_hash)
 );
 

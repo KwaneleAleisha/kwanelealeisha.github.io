@@ -1,5 +1,5 @@
 const CSRF_STORAGE_KEY = "kwanele.admin.csrf";
-import { apiBaseUrl } from "./config.js";
+import { apiBaseUrl, apiConfigurationError } from "./config.js";
 
 export class ApiError extends Error {
   constructor(message, { status, code, details } = {}) {
@@ -43,6 +43,10 @@ export async function parseResponse(response) {
 }
 
 export async function apiRequest(path, options = {}) {
+  if (apiConfigurationError) {
+    throw new ApiError(apiConfigurationError, { code: "CONFIGURATION_ERROR" });
+  }
+
   const method = (options.method || "GET").toUpperCase();
   const headers = new Headers(options.headers);
   if (options.body !== undefined) headers.set("Content-Type", "application/json");
@@ -70,7 +74,10 @@ export const authApi = {
   recoverCsrfToken: () => apiRequest("/auth/session/csrf", { method: "POST", body: JSON.stringify({}) }),
   exchangeTicket: (ticket) => apiRequest("/auth/session/exchange", { method: "POST", body: JSON.stringify({ ticket }) }),
   logout: () => apiRequest("/auth/logout", { method: "POST" }),
-  startGithubLogin: () => { window.location.assign(`${apiBaseUrl}/auth/github`); },
+  startGithubLogin: () => {
+    if (apiConfigurationError) return;
+    window.location.assign(`${apiBaseUrl}/auth/github`);
+  },
 };
 
 export const projectsApi = {

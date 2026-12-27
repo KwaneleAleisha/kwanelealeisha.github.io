@@ -117,7 +117,7 @@ Do not request repository access or any additional OAuth scopes unless a future 
 - Generate cryptographically random session tokens.
 - Store only a secure hash of each session token in D1 (`admin_sessions`).
 - Store only a secure hash of the session-bound CSRF token in D1 (`csrf_token_hash`).
-- Store recovered session-bound CSRF token hashes in `admin_session_csrf_tokens`; never store raw CSRF tokens. Recovery is intentionally origin-protected and does not bypass CSRF validation for subsequent mutations.
+- Store recovered session-bound CSRF token hashes in `admin_session_csrf_tokens`, each with the parent session's expiry; never store raw CSRF tokens. Expired rows are removed during recovery requests. Recovery is intentionally origin-protected and does not bypass CSRF validation for subsequent mutations.
 - Use `HttpOnly`, `Secure`, `SameSite=None`, and `Partitioned` cookie attributes where validated by the CHIPS browser proof of concept.
 - Set a narrow cookie path and explicit expiry.
 - Rotate sessions after authentication.
