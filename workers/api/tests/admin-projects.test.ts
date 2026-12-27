@@ -87,12 +87,32 @@ describe('admin project management', () => {
   it('supports authenticated listing, detail, search and status filtering', async () => {
     const created = await request('/api/v1/admin/projects', { method: 'POST', body: JSON.stringify(payload) });
     const createdBody = await created.json<ApiSuccessResponse<AdminProject>>();
+    const second = await request('/api/v1/admin/projects', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...payload,
+        title: 'Data Platform Project',
+        category: 'Data',
+        technologies: ['Python'],
+        featured: false,
+        status: 'published',
+      }),
+    });
+    expect(second.status).toBe(201);
     const list = await request('/api/v1/admin/projects?status=draft&search=Secure');
     expect(list.status).toBe(200);
     const listBody = await list.json<ApiSuccessResponse<{ items: readonly AdminProject[] }>>();
     expect(listBody.data.items).toHaveLength(1);
     const detail = await request(`/api/v1/admin/projects/${createdBody.data.id}`);
     expect((await detail.json<ApiSuccessResponse<AdminProject>>()).data.id).toBe(createdBody.data.id);
+
+    const category = await request('/api/v1/admin/projects?category=Data&featured=false');
+    const categoryItems = (await category.json<ApiSuccessResponse<{ items: readonly AdminProject[] }>>()).data.items;
+    expect(categoryItems.map((item) => item.title)).toEqual(['Data Platform Project']);
+    const sorted = await request('/api/v1/admin/projects?sort=title&order=asc&limit=1');
+    const sortedBody = await sorted.json<ApiSuccessResponse<{ items: readonly AdminProject[]; pagination: { hasMore: boolean } }>>();
+    expect(sortedBody.data.items[0]?.title).toBe('Data Platform Project');
+    expect(sortedBody.data.pagination.hasMore).toBe(true);
   });
 
   it('updates partially, publishes, unpublishes, and soft-deletes without deleting media', async () => {
@@ -156,6 +176,16 @@ describe('admin project management', () => {
   it('lists deleted projects only when requested, exposes deleted detail only to admins, and restores atomically', async () => {
     const created = await request('/api/v1/admin/projects', { method: 'POST', body: JSON.stringify({ ...payload, status: 'published' }) });
     const project = (await created.json<ApiSuccessResponse<AdminProject>>()).data;
+    const activeResponse = await request('/api/v1/admin/projects', {
+      method: 'POST',
+      body: JSON.stringify({
+        ...payload,
+        title: 'Active Recovery Project',
+        category: 'Active',
+        featured: false,
+      }),
+    });
+    const activeProject = (await activeResponse.json<ApiSuccessResponse<AdminProject>>()).data;
     await env.DB.prepare(`INSERT INTO project_images (id, project_id, object_key, mime_type, size_bytes, is_thumbnail) VALUES (?, ?, ?, ?, ?, ?)`)
       .bind('restore-image', project.id, 'projects/restore/image.webp', 'image/webp', 1024, 1).run();
     await env.DB.prepare(`INSERT INTO project_videos (id, project_id, provider, embed_url) VALUES (?, ?, ?, ?)`)
@@ -165,10 +195,15 @@ describe('admin project management', () => {
     expect((await fetchWorker('https://api.example.test/api/v1/projects')).status).toBe(200);
     expect((await fetchWorker(`https://api.example.test/api/v1/projects/${project.slug}`)).status).toBe(404);
     const normalList = await request('/api/v1/admin/projects');
-    expect((await normalList.json<ApiSuccessResponse<{ items: readonly AdminProject[] }>>()).data.items.some((item) => item.id === project.id)).toBe(false);
+    const normalItems = (await normalList.json<ApiSuccessResponse<{ items: readonly AdminProject[] }>>()).data.items;
+    expect(normalItems.map((item) => item.id)).toEqual([activeProject.id]);
+    const explicitActiveList = await request('/api/v1/admin/projects?deleted=false');
+    const explicitActiveItems = (await explicitActiveList.json<ApiSuccessResponse<{ items: readonly AdminProject[] }>>()).data.items;
+    expect(explicitActiveItems.map((item) => item.id)).toEqual([activeProject.id]);
     const deletedList = await request('/api/v1/admin/projects?deleted=true');
     const deletedItems = (await deletedList.json<ApiSuccessResponse<{ items: readonly AdminProject[] }>>()).data.items;
-    expect(deletedItems.find((item) => item.id === project.id)).toMatchObject({ deletedBy: '202992844' });
+    expect(deletedItems.map((item) => item.id)).toEqual([project.id]);
+    expect(deletedItems[0]).toMatchObject({ deletedBy: '202992844' });
     const deletedDetail = await request(`/api/v1/admin/projects/${project.id}`);
     const deletedProject = (await deletedDetail.json<ApiSuccessResponse<AdminProject>>()).data;
     expect(deletedProject.deletedAt).toBeTruthy();

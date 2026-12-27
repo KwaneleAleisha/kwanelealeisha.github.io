@@ -187,7 +187,9 @@ export async function listAdminProjects(
   db: D1Database,
   params: AdminProjectListParams,
 ): Promise<readonly ProjectRow[]> {
-  const conditions = params.includeDeleted ? ['1 = 1'] : ['p.deleted_at IS NULL'];
+  const conditions = params.includeDeleted
+    ? ['p.deleted_at IS NOT NULL']
+    : ['p.deleted_at IS NULL'];
   const bindings: (string | number)[] = [];
 
   if (params.search !== undefined) {
