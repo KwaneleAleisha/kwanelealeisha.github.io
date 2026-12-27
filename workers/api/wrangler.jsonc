@@ -41,16 +41,9 @@
         "API_VERSION": "v1",
         "FRONTEND_ORIGIN": "https://kwanelealeisha.github.io"
       },
-      // Production D1 placeholder.
-      // Replace only after explicit production provisioning approval.
-      "d1_databases": [
-        {
-          "binding": "DB",
-          "database_name": "kwanele-portfolio-db-prod",
-          "database_id": "00000000-0000-0000-0000-000000000000",
-          "migrations_dir": "migrations"
-        }
-      ]
+      // Production D1 and R2 bindings are intentionally absent until the
+      // resources are provisioned and their identifiers are reviewed.
+      // Do not deploy this environment while these bindings are absent.
     }
   }
 }

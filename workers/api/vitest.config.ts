@@ -18,7 +18,7 @@ export default defineConfig(async () => {
             ENVIRONMENT: 'test',
             API_VERSION: 'v1',
             FRONTEND_ORIGIN: 'https://kwanelealeisha.github.io',
-            ALLOWED_ORIGINS: 'http://localhost:5173',
+            ALLOWED_ORIGINS: 'http://localhost:3000',
             TEST_MIGRATIONS: migrations,
           },
         },

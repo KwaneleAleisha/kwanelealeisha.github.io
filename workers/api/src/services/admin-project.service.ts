@@ -1,5 +1,6 @@
 import {
   findAdminProjectById,
+  getAdminProjectStats,
   insertProjectWithAudit,
   listAdminProjects,
   listProjectImagesByProjectIds,
@@ -14,6 +15,7 @@ import type {
   AdminProjectImage,
   AdminProjectVideo,
   AdminProjectsListData,
+  AdminProjectStatsData,
 } from '../types/api';
 import type {
   AdminAuditEventRow,
@@ -215,6 +217,17 @@ export async function listAdminProjectData(env: Env, searchParams: URLSearchPara
   const page = hasMore ? rows.slice(0, params.limit) : rows;
   const [images, videos] = await Promise.all([listProjectImagesByProjectIds(env.DB, page.map((row) => row.id)), listProjectVideosByProjectIds(env.DB, page.map((row) => row.id))]);
   return { items: page.map((row) => mapProject(row, images.get(row.id) ?? [], videos.get(row.id) ?? [])), pagination: { limit: params.limit, offset: params.offset, hasMore } };
+}
+
+export async function getAdminProjectStatsData(env: Env): Promise<AdminProjectStatsData> {
+  const stats = await getAdminProjectStats(env.DB);
+  return {
+    totalActiveProjects: stats.total_active_projects,
+    publishedProjects: stats.published_projects,
+    draftProjects: stats.draft_projects,
+    featuredProjects: stats.featured_projects,
+    deletedProjects: stats.deleted_projects,
+  };
 }
 
 export async function getAdminProject(env: Env, id: string): Promise<AdminProject> { return loadProject(env, id, true); }

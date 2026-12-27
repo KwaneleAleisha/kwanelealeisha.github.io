@@ -1,4 +1,4 @@
-const DEFAULT_API_BASE_URL = "https://kwanele-portfolio-api.kwanele-portfolio.workers.dev/api/v1";
+const DEFAULT_API_ORIGIN = "https://kwanele-portfolio-api.kwanele-portfolio.workers.dev";
 const CSRF_STORAGE_KEY = "kwanele.admin.csrf";
 
 export class ApiError extends Error {
@@ -11,7 +11,12 @@ export class ApiError extends Error {
   }
 }
 
-export const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || DEFAULT_API_BASE_URL).replace(/\/$/, "");
+function normalizeApiBaseUrl(value) {
+  const raw = (value || DEFAULT_API_ORIGIN).replace(/\/$/, "");
+  return /\/api\/v1$/.test(raw) ? raw : `${raw}/api/v1`;
+}
+
+export const apiBaseUrl = normalizeApiBaseUrl(import.meta.env?.VITE_API_BASE_URL);
 
 export function getCsrfToken() {
   return window.sessionStorage.getItem(CSRF_STORAGE_KEY) || "";
@@ -25,7 +30,7 @@ export function clearCsrfToken() {
   window.sessionStorage.removeItem(CSRF_STORAGE_KEY);
 }
 
-async function parseResponse(response) {
+export async function parseResponse(response) {
   let body;
   try {
     body = await response.json();
@@ -84,6 +89,7 @@ export const projectsApi = {
     return apiRequest(`/admin/projects${suffix}`);
   },
   get: (id) => apiRequest(`/admin/projects/${encodeURIComponent(id)}`),
+  stats: () => apiRequest("/admin/projects/stats"),
   create: (project) => apiRequest("/admin/projects", { method: "POST", body: JSON.stringify(project) }),
   update: (id, project) => apiRequest(`/admin/projects/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(project) }),
   publish: (id) => apiRequest(`/admin/projects/${encodeURIComponent(id)}/publish`, { method: "POST", body: JSON.stringify({}) }),

@@ -6,6 +6,7 @@ import {
   createAdminProject,
   deleteAdminProject,
   getAdminProject,
+  getAdminProjectStatsData,
   listAdminProjectData,
   parseAdminProjectBody,
   restoreAdminProject,
@@ -31,6 +32,11 @@ async function requireWriteSession(context: RequestContext): Promise<string> {
 async function handleList(context: RequestContext): Promise<Response> {
   await requireReadSession(context);
   return jsonSuccess(await listAdminProjectData(context.env, context.url.searchParams), { requestId: context.requestId });
+}
+
+async function handleStats(context: RequestContext): Promise<Response> {
+  await requireReadSession(context);
+  return jsonSuccess(await getAdminProjectStatsData(context.env), { requestId: context.requestId });
 }
 
 async function handleDetail(context: RequestContext): Promise<Response> {
@@ -87,6 +93,7 @@ function safeAdminHandler(handler: RouteHandler): RouteHandler {
 
 export function registerAdminProjectRoutes(router: Router): void {
   router.get(`${API_BASE_PATH}/admin/projects`, safeAdminHandler(handleList));
+  router.get(`${API_BASE_PATH}/admin/projects/stats`, safeAdminHandler(handleStats));
   router.get(`${API_BASE_PATH}/admin/projects/:id`, safeAdminHandler(handleDetail));
   router.post(`${API_BASE_PATH}/admin/projects`, safeAdminHandler(handleCreate));
   router.patch(`${API_BASE_PATH}/admin/projects/:id`, safeAdminHandler(handleUpdate));

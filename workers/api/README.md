@@ -59,7 +59,7 @@ npx wrangler dev --local --persist-to C:\Temp\kwanele-d1-local
 
 ## Project Constraints
 
-- Each project supports a maximum of 7 images and 2 videos. These limits are exported as `MAX_PROJECT_IMAGES` and `MAX_PROJECT_VIDEOS` in `src/config/constants.ts` and must be enforced by application logic.
-- Authentication and protected admin operations are not yet implemented.
-- Production infrastructure and deployment are not yet configured.
+- Projects have no application-level image or video count limits. The single-thumbnail database constraint remains enforced.
+- GitHub OAuth, session validation, CSRF protection, logout, and protected admin project operations are implemented and tested.
+- Production infrastructure is intentionally not provisioned or deployable until the checklist is completed.
 - The existing GitHub Pages frontend deployment remains independent of the Worker backend.

@@ -81,7 +81,7 @@ Responsibilities:
 2. Reject expired or previously used state values.
 3. Exchange the authorization code server-side.
 4. Retrieve the authenticated GitHub profile.
-5. Verify the GitHub username using the server-side administrator allowlist.
+5. Verify the authenticated numeric GitHub user ID using the server-side administrator allowlist.
 6. Reject unauthorized accounts.
 7. Create a short-lived, single-use login ticket if the authentication proof of concept uses that flow.
 8. Redirect to the approved frontend origin.
@@ -185,6 +185,22 @@ Supported query parameters:
 | `offset` | Pagination offset |
 | `deleted` | `true` includes soft-deleted projects; omitted or `false` returns active projects only |
 
+### GET `/admin/projects/stats`
+
+Returns exact aggregate counts for the authenticated administrator dashboard:
+
+```json
+{
+  "totalActiveProjects": 0,
+  "publishedProjects": 0,
+  "draftProjects": 0,
+  "featuredProjects": 0,
+  "deletedProjects": 0
+}
+```
+
+The endpoint is administrator-authenticated and does not expose statistics publicly.
+
 ### POST `/admin/projects`
 
 Creates a project.
@@ -257,6 +273,8 @@ This endpoint must require administrator authentication.
 Draft previews must not become publicly accessible through the public project endpoints.
 
 ## 8. Media Endpoints
+
+The current Worker does not implement media upload, replacement, reordering, or deletion endpoints. The admin frontend therefore displays existing media metadata but does not expose nonfunctional upload controls. These endpoints remain a separate R2 implementation phase.
 
 ### POST `/admin/media`
 

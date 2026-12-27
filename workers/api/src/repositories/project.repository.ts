@@ -224,6 +224,33 @@ export async function listAdminProjects(
   return result.results;
 }
 
+export interface AdminProjectStatsRow {
+  readonly total_active_projects: number;
+  readonly published_projects: number;
+  readonly draft_projects: number;
+  readonly featured_projects: number;
+  readonly deleted_projects: number;
+}
+
+export async function getAdminProjectStats(db: D1Database): Promise<AdminProjectStatsRow> {
+  const row = await db
+    .prepare(`SELECT
+      SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END) AS total_active_projects,
+      SUM(CASE WHEN deleted_at IS NULL AND status = 'published' THEN 1 ELSE 0 END) AS published_projects,
+      SUM(CASE WHEN deleted_at IS NULL AND status = 'draft' THEN 1 ELSE 0 END) AS draft_projects,
+      SUM(CASE WHEN deleted_at IS NULL AND featured = 1 THEN 1 ELSE 0 END) AS featured_projects,
+      SUM(CASE WHEN deleted_at IS NOT NULL THEN 1 ELSE 0 END) AS deleted_projects
+      FROM projects`)
+    .first<AdminProjectStatsRow>();
+  return row ?? {
+    total_active_projects: 0,
+    published_projects: 0,
+    draft_projects: 0,
+    featured_projects: 0,
+    deleted_projects: 0,
+  };
+}
+
 export async function insertProjectWithAudit(
   db: D1Database,
   row: ProjectRow,

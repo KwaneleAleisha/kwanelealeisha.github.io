@@ -145,6 +145,14 @@ export interface AdminProjectsListData {
   };
 }
 
+export interface AdminProjectStatsData {
+  readonly totalActiveProjects: number;
+  readonly publishedProjects: number;
+  readonly draftProjects: number;
+  readonly featuredProjects: number;
+  readonly deletedProjects: number;
+}
+
 export interface RequestContext {
   readonly request: Request;
   readonly env: Env;

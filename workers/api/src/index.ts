@@ -35,6 +35,11 @@ const worker: ExportedHandler<Env> = {
     const cors = evaluateCors(request, env);
 
     try {
+      const runtimeDatabase = (env as unknown as Record<string, unknown>).DB;
+      if (env.ENVIRONMENT === 'production' && runtimeDatabase === undefined) {
+        throw HttpError.serviceUnavailable('Production database is not configured.');
+      }
+
       if (request.method.toUpperCase() === 'OPTIONS') {
         return handleCorsPreflight(request, cors, requestId);
       }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FiArrowRight, FiCheckCircle, FiClock, FiFolder, FiPlus, FiStar } from "react-icons/fi";
+import { FiArchive, FiArrowRight, FiCheckCircle, FiClock, FiFolder, FiPlus, FiStar } from "react-icons/fi";
 import { Link } from "react-router-dom";
 import { projectsApi } from "../api/client";
 import { useAuth } from "../auth/auth-context";
@@ -8,15 +8,17 @@ import { ErrorState, LoadingState, PageHeader, StatusBadge } from "../components
 export default function AdminDashboard() {
   const { user } = useAuth();
   const [state, setState] = useState({ status: "loading", data: null, error: "" });
-  useEffect(() => { let active = true; projectsApi.list({ limit: 50, offset: 0 }).then((data) => active && setState({ status: "ready", data, error: "" })).catch((error) => active && setState({ status: "error", data: null, error: error.message })); return () => { active = false; }; }, []);
+  useEffect(() => { let active = true; Promise.all([projectsApi.list({ limit: 4, offset: 0, sort: "createdAt", order: "desc", deleted: "false" }), projectsApi.stats()]).then(([recent, stats]) => active && setState({ status: "ready", data: { recent, stats }, error: "" })).catch((error) => active && setState({ status: "error", data: null, error: error.message })); return () => { active = false; }; }, []);
   if (state.status === "loading") return <LoadingState label="Preparing your dashboard…" />;
   if (state.status === "error") return <ErrorState message={state.error} />;
-  const items = state.data.items || [];
+  const items = state.data.recent.items || [];
+  const projectStats = state.data.stats;
   const stats = [
-    { label: "Total projects", value: items.length, icon: FiFolder, tone: "blue" },
-    { label: "Published", value: items.filter((project) => project.status === "published").length, icon: FiCheckCircle, tone: "green" },
-    { label: "Drafts", value: items.filter((project) => project.status === "draft").length, icon: FiClock, tone: "amber" },
-    { label: "Featured", value: items.filter((project) => project.featured).length, icon: FiStar, tone: "violet" },
+    { label: "Active projects", value: projectStats.totalActiveProjects, icon: FiFolder, tone: "blue" },
+    { label: "Published", value: projectStats.publishedProjects, icon: FiCheckCircle, tone: "green" },
+    { label: "Drafts", value: projectStats.draftProjects, icon: FiClock, tone: "amber" },
+    { label: "Featured", value: projectStats.featuredProjects, icon: FiStar, tone: "violet" },
+    { label: "Deleted", value: projectStats.deletedProjects, icon: FiArchive, tone: "rose" },
   ];
   return <div>
     <PageHeader eyebrow="Overview" title={`Good to see you, ${user?.githubLogin || "administrator"}.`} description="A quiet view of the portfolio content you are responsible for." action={<Link to="/admin/projects/new" className="admin-button admin-button--primary"><FiPlus /> New project</Link>} />

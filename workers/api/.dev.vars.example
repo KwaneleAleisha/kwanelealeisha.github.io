@@ -4,8 +4,8 @@
 
 ENVIRONMENT=development
 API_VERSION=v1
-FRONTEND_ORIGIN=http://localhost:5173
-ALLOWED_ORIGINS=http://127.0.0.1:5173
+FRONTEND_ORIGIN=http://localhost:3000
+ALLOWED_ORIGINS=http://127.0.0.1:3000
 
 # GitHub OAuth authentication (local development)
 GITHUB_CLIENT_ID=

@@ -61,12 +61,12 @@ describe('CORS handling', () => {
       ...env,
       ENVIRONMENT: 'production',
       FRONTEND_ORIGIN: 'https://kwanelealeisha.github.io',
-      ALLOWED_ORIGINS: 'http://localhost:5173',
+    ALLOWED_ORIGINS: 'http://localhost:3000',
     };
 
     const response = await fetchWorker(
       new Request('https://api.example.test/api/v1/health', {
-        headers: { Origin: 'http://localhost:5173' },
+        headers: { Origin: 'http://localhost:3000' },
       }),
       prodEnv,
     );

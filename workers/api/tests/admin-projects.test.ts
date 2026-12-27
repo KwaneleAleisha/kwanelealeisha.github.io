@@ -115,6 +115,26 @@ describe('admin project management', () => {
     expect(sortedBody.data.pagination.hasMore).toBe(true);
   });
 
+  it('returns exact authenticated project statistics without page-size approximation', async () => {
+    const draft = await request('/api/v1/admin/projects', { method: 'POST', body: JSON.stringify(payload) });
+    const draftProject = (await draft.json<ApiSuccessResponse<AdminProject>>()).data;
+    const published = await request('/api/v1/admin/projects', { method: 'POST', body: JSON.stringify({ ...payload, title: 'Published Stats Project', status: 'published', featured: false }) });
+    const publishedProject = (await published.json<ApiSuccessResponse<AdminProject>>()).data;
+    await request(`/api/v1/admin/projects/${draftProject.id}`, { method: 'DELETE' });
+    const stats = await request('/api/v1/admin/projects/stats');
+    expect(stats.status).toBe(200);
+    expect((await stats.json<ApiSuccessResponse<{ totalActiveProjects: number; publishedProjects: number; draftProjects: number; featuredProjects: number; deletedProjects: number }>>()).data).toEqual({
+      totalActiveProjects: 1,
+      publishedProjects: 1,
+      draftProjects: 0,
+      featuredProjects: 0,
+      deletedProjects: 1,
+    });
+    const unauthenticated = await fetchWorker('https://api.example.test/api/v1/admin/projects/stats', authEnv);
+    expect(unauthenticated.status).toBe(401);
+    expect(publishedProject.status).toBe('published');
+  });
+
   it('updates partially, publishes, unpublishes, and soft-deletes without deleting media', async () => {
     const created = await request('/api/v1/admin/projects', { method: 'POST', body: JSON.stringify(payload) });
     const project = (await created.json<ApiSuccessResponse<AdminProject>>()).data;
