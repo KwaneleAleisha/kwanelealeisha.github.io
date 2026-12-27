@@ -183,6 +183,7 @@ Supported query parameters:
 | `search` | Search project titles and descriptions |
 | `limit` | Maximum number of returned records |
 | `offset` | Pagination offset |
+| `deleted` | `true` includes soft-deleted projects; omitted or `false` returns active projects only |
 
 ### POST `/admin/projects`
 
@@ -219,7 +220,7 @@ New projects should default to draft status unless an explicitly authorized publ
 
 ### GET `/admin/projects/:id`
 
-Returns the complete administrative representation of a project, including draft content and media references.
+Returns the complete administrative representation of a project, including drafts, deletion metadata, and media references. Authorized administrators can retrieve soft-deleted projects.
 
 ### PATCH `/admin/projects/:id`
 
@@ -231,7 +232,11 @@ The API must validate all supplied fields, enforce unique slugs, and update the 
 
 Deletes a project.
 
-Deletion must be authorized and audited. The implementation should use a safe deletion strategy that prevents accidental loss of media still referenced by another project.
+Deletion is a CSRF-protected soft delete, is audited, and preserves project media records and R2 object references.
+
+### POST `/admin/projects/:id/restore`
+
+Restores a soft-deleted project. The endpoint requires an active administrator session, an exact allowed `Origin`, and a valid session-bound CSRF token. Restoration clears `deleted_at` and `deleted_by`, preserves all project content and media, updates `updated_at`, and records a `project.restored` audit event atomically with the restoration.
 
 ## 7. Publishing and Preview
 

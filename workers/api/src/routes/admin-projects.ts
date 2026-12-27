@@ -8,6 +8,7 @@ import {
   getAdminProject,
   listAdminProjectData,
   parseAdminProjectBody,
+  restoreAdminProject,
   updateAdminProject,
 } from '../services/admin-project.service';
 import type { RouteHandler, Router } from '../router';
@@ -66,6 +67,13 @@ async function handleDelete(context: RequestContext): Promise<Response> {
   return jsonSuccess({ deleted: true }, { requestId: context.requestId });
 }
 
+async function handleRestore(context: RequestContext): Promise<Response> {
+  const githubUserId = await requireWriteSession(context);
+  const id = context.params.id;
+  if (id === undefined || id.length === 0) throw HttpError.notFound('Project not found.');
+  return jsonSuccess(await restoreAdminProject(context.env, githubUserId, id), { requestId: context.requestId });
+}
+
 function safeAdminHandler(handler: RouteHandler): RouteHandler {
   return async (context) => {
     try {
@@ -85,4 +93,5 @@ export function registerAdminProjectRoutes(router: Router): void {
   router.post(`${API_BASE_PATH}/admin/projects/:id/publish`, safeAdminHandler((context) => handlePublish(context, true)));
   router.post(`${API_BASE_PATH}/admin/projects/:id/unpublish`, safeAdminHandler((context) => handlePublish(context, false)));
   router.delete(`${API_BASE_PATH}/admin/projects/:id`, safeAdminHandler(handleDelete));
+  router.post(`${API_BASE_PATH}/admin/projects/:id/restore`, safeAdminHandler(handleRestore));
 }

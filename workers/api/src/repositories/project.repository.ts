@@ -70,6 +70,7 @@ const PROJECT_VIDEO_SELECT_COLUMNS = `
 export interface AdminProjectListParams {
   readonly limit: number;
   readonly offset: number;
+  readonly includeDeleted: boolean;
   readonly search?: string;
   readonly status?: 'draft' | 'published';
   readonly category?: string;
@@ -173,9 +174,11 @@ export async function findPublishedProjectBySlug(
 export async function findAdminProjectById(
   db: D1Database,
   id: string,
+  includeDeleted = false,
 ): Promise<ProjectRow | null> {
+  const deletionCondition = includeDeleted ? '' : ' AND p.deleted_at IS NULL';
   return db
-    .prepare(`SELECT ${PROJECT_SELECT_COLUMNS} FROM projects p WHERE p.id = ? AND p.deleted_at IS NULL LIMIT 1`)
+    .prepare(`SELECT ${PROJECT_SELECT_COLUMNS} FROM projects p WHERE p.id = ?${deletionCondition} LIMIT 1`)
     .bind(id)
     .first<ProjectRow>();
 }
@@ -184,7 +187,7 @@ export async function listAdminProjects(
   db: D1Database,
   params: AdminProjectListParams,
 ): Promise<readonly ProjectRow[]> {
-  const conditions = ['p.deleted_at IS NULL'];
+  const conditions = params.includeDeleted ? ['1 = 1'] : ['p.deleted_at IS NULL'];
   const bindings: (string | number)[] = [];
 
   if (params.search !== undefined) {
@@ -260,6 +263,22 @@ export async function updateProjectWithAudit(
   ]);
   const mutation = result[0];
   return mutation?.meta.changes === 1;
+}
+
+export async function restoreProjectWithAudit(
+  db: D1Database,
+  id: string,
+  updatedAt: string,
+  audit: AdminAuditEventRow,
+): Promise<boolean> {
+  const result = await db.batch([
+    db.prepare(`UPDATE projects
+      SET deleted_at = NULL, deleted_by = NULL, updated_at = ?
+      WHERE id = ? AND deleted_at IS NOT NULL`)
+      .bind(updatedAt, id),
+    prepareConditionalAuditEventInsert(db, audit, id, updatedAt),
+  ]);
+  return result[0]?.meta.changes === 1;
 }
 
 export async function listProjectImagesByProjectIds(

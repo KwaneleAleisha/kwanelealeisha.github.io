@@ -4,6 +4,7 @@ import {
   listAdminProjects,
   listProjectImagesByProjectIds,
   listProjectVideosByProjectIds,
+  restoreProjectWithAudit,
   updateProjectWithAudit,
   type AdminProjectListParams,
 } from '../repositories/project.repository';
@@ -164,8 +165,8 @@ function mapProject(row: ProjectRow, images: readonly ProjectImageRow[], videos:
   return { id: row.id, title: row.title, slug: row.slug, summary: row.summary, description: row.description, purpose: row.purpose, significance: row.significance, category: row.category, technologies: parseTechnologiesJson(row.technologies_json), githubUrl: row.github_url, liveDemoUrl: row.live_demo_url, status: row.status, featured: row.featured === 1, displayOrder: row.display_order, thumbnail: mappedImages.find((image) => image.isThumbnail) ?? null, images: mappedImages, videos: videos.map(mapVideo), createdAt: row.created_at, updatedAt: row.updated_at, publishedAt: row.published_at, deletedAt: row.deleted_at, deletedBy: row.deleted_by };
 }
 
-async function loadProject(env: Env, id: string): Promise<AdminProject> {
-  const row = await findAdminProjectById(env.DB, id);
+async function loadProject(env: Env, id: string, includeDeleted = false): Promise<AdminProject> {
+  const row = await findAdminProjectById(env.DB, id, includeDeleted);
   if (row === null) throw HttpError.notFound('Project not found.');
   const [images, videos] = await Promise.all([listProjectImagesByProjectIds(env.DB, [id]), listProjectVideosByProjectIds(env.DB, [id])]);
   return mapProject(row, images.get(id) ?? [], videos.get(id) ?? []);
@@ -195,10 +196,16 @@ function parseListParams(searchParams: URLSearchParams): AdminProjectListParams 
   }
   const search = searchParams.get('search')?.trim();
   const category = searchParams.get('category')?.trim();
+  const rawDeleted = searchParams.get('deleted');
+  let includeDeleted = false;
+  if (rawDeleted !== null) {
+    if (rawDeleted === 'true') includeDeleted = true;
+    else if (rawDeleted !== 'false') details.push({ field: 'deleted', message: 'Must be true or false.' });
+  }
   if (search !== undefined && search.length > MAX_TEXT_LENGTH) details.push({ field: 'search', message: 'Search is too long.' });
   if (category !== undefined && category.length > MAX_CATEGORY_LENGTH) details.push({ field: 'category', message: 'Category is too long.' });
   if (details.length > 0) throw HttpError.badRequest('Invalid query parameters.', details);
-  return { limit, offset, sort: sort as AdminProjectListParams['sort'], direction: direction as AdminProjectListParams['direction'], ...(search ? { search } : {}), ...(category ? { category } : {}), ...(status ? { status } : {}), ...(featuredValue !== undefined ? { featured: featuredValue } : {}) };
+  return { limit, offset, includeDeleted, sort: sort as AdminProjectListParams['sort'], direction: direction as AdminProjectListParams['direction'], ...(search ? { search } : {}), ...(category ? { category } : {}), ...(status ? { status } : {}), ...(featuredValue !== undefined ? { featured: featuredValue } : {}) };
 }
 
 export async function listAdminProjectData(env: Env, searchParams: URLSearchParams): Promise<AdminProjectsListData> {
@@ -210,7 +217,7 @@ export async function listAdminProjectData(env: Env, searchParams: URLSearchPara
   return { items: page.map((row) => mapProject(row, images.get(row.id) ?? [], videos.get(row.id) ?? [])), pagination: { limit: params.limit, offset: params.offset, hasMore } };
 }
 
-export async function getAdminProject(env: Env, id: string): Promise<AdminProject> { return loadProject(env, id); }
+export async function getAdminProject(env: Env, id: string): Promise<AdminProject> { return loadProject(env, id, true); }
 
 function buildInput(body: Record<string, unknown>, existing?: ProjectRow): ProjectInput {
   const title = textValue(body, 'title', existing === undefined, MAX_TITLE_LENGTH);
@@ -297,6 +304,21 @@ export async function deleteAdminProject(env: Env, githubUserId: string, id: str
   if (existing === null) throw HttpError.notFound('Project not found.');
   const now = nowUtcIso();
   if (!(await updateProjectWithAudit(env.DB, id, { deleted_at: now, deleted_by: githubUserId, updated_at: now }, audit(githubUserId, 'project.deleted', id, {})))) throw HttpError.notFound('Project not found.');
+}
+
+export async function restoreAdminProject(env: Env, githubUserId: string, id: string): Promise<AdminProject> {
+  const existing = await findAdminProjectById(env.DB, id, true);
+  if (existing === null) throw HttpError.notFound('Project not found.');
+  if (existing.deleted_at === null) throw HttpError.conflict('Project is not deleted.');
+  const updatedAt = nowUtcIso();
+  const restored = await restoreProjectWithAudit(
+    env.DB,
+    id,
+    updatedAt,
+    audit(githubUserId, 'project.restored', id, {}),
+  );
+  if (!restored) throw HttpError.notFound('Project not found.');
+  return loadProject(env, id);
 }
 
 export async function parseAdminProjectBody(request: Request): Promise<Record<string, unknown>> { return readBody(request); }

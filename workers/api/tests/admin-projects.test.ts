@@ -25,24 +25,32 @@ async function clearData(): Promise<void> {
   ]);
 }
 
-async function session(): Promise<{ cookie: string; csrf: string }> {
+async function session(options: {
+  readonly githubUserId?: string;
+  readonly expiresAt?: string;
+  readonly revokedAt?: string | null;
+} = {}): Promise<{ cookie: string; csrf: string }> {
   const token = generateSecureToken(32);
   const csrf = generateSecureToken(32);
   await insertAdminSession(env.DB, {
-    id: await sha256Hex(token), github_user_id: '202992844', github_login: 'admin',
+    id: await sha256Hex(token), github_user_id: options.githubUserId ?? '202992844', github_login: 'admin',
     csrf_token_hash: await sha256Hex(csrf), created_at: new Date().toISOString(),
-    expires_at: new Date(Date.now() + 600_000).toISOString(), revoked_at: null,
+    expires_at: options.expiresAt ?? new Date(Date.now() + 600_000).toISOString(), revoked_at: options.revokedAt ?? null,
   });
   return { cookie: `${SESSION_COOKIE_NAME}=${token}`, csrf };
 }
 
 async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const current = await session();
+  return requestWithSession(current, path, init);
+}
+
+async function requestWithSession(current: { readonly cookie: string; readonly csrf: string }, path: string, init: RequestInit = {}, origin = 'https://kwanelealeisha.github.io', csrf = current.csrf): Promise<Response> {
   const headers = new Headers(init.headers);
-  headers.set('Origin', 'https://kwanelealeisha.github.io');
+  if (origin.length > 0) headers.set('Origin', origin);
   headers.set('Cookie', current.cookie);
   if (init.method !== undefined && init.method !== 'GET') {
-    headers.set('X-CSRF-Token', current.csrf);
+    if (csrf.length > 0) headers.set('X-CSRF-Token', csrf);
     headers.set('Content-Type', 'application/json');
   }
   return fetchWorker(new Request(`https://api.example.test${path}`, { ...init, headers }), authEnv);
@@ -115,5 +123,78 @@ describe('admin project management', () => {
     expect(update.status).toBe(404);
     const error = await update.json<ApiErrorResponse>();
     expect(JSON.stringify(error)).not.toContain('SQL');
+  });
+
+  it('rejects missing, invalid, expired, revoked, and no-longer-allowlisted sessions', async () => {
+    const noCookie = await fetchWorker(new Request('https://api.example.test/api/v1/admin/projects', { headers: { Origin: 'https://kwanelealeisha.github.io' } }), authEnv);
+    expect(noCookie.status).toBe(401);
+    const invalidCookie = await fetchWorker(new Request('https://api.example.test/api/v1/admin/projects', { headers: { Origin: 'https://kwanelealeisha.github.io', Cookie: `${SESSION_COOKIE_NAME}=invalid` } }), authEnv);
+    expect(invalidCookie.status).toBe(401);
+    const expired = await session({ expiresAt: '2020-01-01T00:00:00.000Z' });
+    expect((await requestWithSession(expired, '/api/v1/admin/projects')).status).toBe(401);
+    const revoked = await session({ revokedAt: new Date().toISOString() });
+    expect((await requestWithSession(revoked, '/api/v1/admin/projects')).status).toBe(401);
+    const removedFromAllowlist = await session({ githubUserId: '999999999' });
+    expect((await requestWithSession(removedFromAllowlist, '/api/v1/admin/projects')).status).toBe(401);
+  });
+
+  it('requires exact origin and a session-bound CSRF token for mutations', async () => {
+    const current = await session();
+    const missingToken = await requestWithSession(current, '/api/v1/admin/projects', { method: 'POST', body: JSON.stringify(payload) }, 'https://kwanelealeisha.github.io', '');
+    expect(missingToken.status).toBe(403);
+    const wrongToken = await requestWithSession(current, '/api/v1/admin/projects', { method: 'POST', body: JSON.stringify(payload) }, 'https://kwanelealeisha.github.io', generateSecureToken(32));
+    expect(wrongToken.status).toBe(403);
+    const otherSession = await session();
+    const otherToken = await requestWithSession(current, '/api/v1/admin/projects', { method: 'POST', body: JSON.stringify(payload) }, 'https://kwanelealeisha.github.io', otherSession.csrf);
+    expect(otherToken.status).toBe(403);
+    const missingOrigin = await requestWithSession(current, '/api/v1/admin/projects', { method: 'POST', body: JSON.stringify(payload) }, '', current.csrf);
+    expect(missingOrigin.status).toBe(403);
+    const disallowedOrigin = await requestWithSession(current, '/api/v1/admin/projects', { method: 'POST', body: JSON.stringify(payload) }, 'https://evil.example', current.csrf);
+    expect(disallowedOrigin.status).toBe(403);
+  });
+
+  it('lists deleted projects only when requested, exposes deleted detail only to admins, and restores atomically', async () => {
+    const created = await request('/api/v1/admin/projects', { method: 'POST', body: JSON.stringify({ ...payload, status: 'published' }) });
+    const project = (await created.json<ApiSuccessResponse<AdminProject>>()).data;
+    await env.DB.prepare(`INSERT INTO project_images (id, project_id, object_key, mime_type, size_bytes, is_thumbnail) VALUES (?, ?, ?, ?, ?, ?)`)
+      .bind('restore-image', project.id, 'projects/restore/image.webp', 'image/webp', 1024, 1).run();
+    await env.DB.prepare(`INSERT INTO project_videos (id, project_id, provider, embed_url) VALUES (?, ?, ?, ?)`)
+      .bind('restore-video', project.id, 'google_drive', 'https://drive.google.com/file/d/restore/preview').run();
+    await request(`/api/v1/admin/projects/${project.id}`, { method: 'DELETE' });
+
+    expect((await fetchWorker('https://api.example.test/api/v1/projects')).status).toBe(200);
+    expect((await fetchWorker(`https://api.example.test/api/v1/projects/${project.slug}`)).status).toBe(404);
+    const normalList = await request('/api/v1/admin/projects');
+    expect((await normalList.json<ApiSuccessResponse<{ items: readonly AdminProject[] }>>()).data.items.some((item) => item.id === project.id)).toBe(false);
+    const deletedList = await request('/api/v1/admin/projects?deleted=true');
+    const deletedItems = (await deletedList.json<ApiSuccessResponse<{ items: readonly AdminProject[] }>>()).data.items;
+    expect(deletedItems.find((item) => item.id === project.id)).toMatchObject({ deletedBy: '202992844' });
+    const deletedDetail = await request(`/api/v1/admin/projects/${project.id}`);
+    const deletedProject = (await deletedDetail.json<ApiSuccessResponse<AdminProject>>()).data;
+    expect(deletedProject.deletedAt).toBeTruthy();
+    expect(deletedProject.images.map((image) => image.id)).toEqual(['restore-image']);
+    expect(deletedProject.videos.map((video) => video.id)).toEqual(['restore-video']);
+
+    const restored = await request(`/api/v1/admin/projects/${project.id}/restore`, { method: 'POST', body: '{}' });
+    expect(restored.status).toBe(200);
+    const restoredProject = (await restored.json<ApiSuccessResponse<AdminProject>>()).data;
+    expect(restoredProject).toMatchObject({ deletedAt: null, deletedBy: null, status: 'published' });
+    expect(restoredProject.images).toHaveLength(1);
+    expect((await fetchWorker(`https://api.example.test/api/v1/projects/${project.slug}`)).status).toBe(200);
+    const audit = await env.DB.prepare(`SELECT action FROM admin_audit_events WHERE resource_id = ? ORDER BY created_at ASC`).bind(project.id).all<{ action: string }>();
+    expect(audit.results.map((event) => event.action)).toContain('project.deleted');
+    expect(audit.results.map((event) => event.action)).toContain('project.restored');
+  });
+
+  it('keeps restored drafts private and validates deleted query values', async () => {
+    const created = await request('/api/v1/admin/projects', { method: 'POST', body: JSON.stringify(payload) });
+    const project = (await created.json<ApiSuccessResponse<AdminProject>>()).data;
+    await request(`/api/v1/admin/projects/${project.id}`, { method: 'DELETE' });
+    await request(`/api/v1/admin/projects/${project.id}/restore`, { method: 'POST', body: '{}' });
+    expect((await fetchWorker(`https://api.example.test/api/v1/projects/${project.slug}`)).status).toBe(404);
+    const invalid = await request('/api/v1/admin/projects?deleted=yes');
+    expect(invalid.status).toBe(400);
+    const activeRestore = await request(`/api/v1/admin/projects/${project.id}/restore`, { method: 'POST', body: '{}' });
+    expect(activeRestore.status).toBe(409);
   });
 });
