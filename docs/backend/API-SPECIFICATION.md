@@ -1,127 +1,377 @@
 # API Specification
 
-**Status:** Proposed contract. Confirm route names, response envelopes, and pagination before implementation.
+**Project:** Kwanele Aleisha Portfolio  
+**Status:** Proposed API contract  
+**Base URL:** Cloudflare Worker `workers.dev` hostname  
+**API version:** `v1`
 
-Base path: `/api/v1`
+## 1. Overview
 
-## General conventions
+The API provides public project retrieval and protected administration functionality.
 
-- JSON request/response bodies unless uploading multipart media.
-- HTTPS only.
-- Use consistent error responses.
-- Validate all inputs server-side.
-- Use parameterized database statements.
-- Admin routes require a valid session and CSRF protection for state-changing requests.
-- Public routes return published records only.
+The frontend communicates with the backend over HTTPS.
 
-Example error:
+All endpoints must validate incoming requests. Protected endpoints must independently verify the administrator's session and authorization.
+
+The API must never rely on frontend route protection as an authorization mechanism.
+
+## 2. Base URL
+
+The initial API will use a Cloudflare-provided Worker hostname.
+
+Example:
+
+```text
+https://<worker-name>.<account-subdomain>.workers.dev/api/v1
+```
+
+The actual hostname must be configured through environment variables rather than hardcoded throughout the frontend.
+
+## 3. Response Format
+
+Successful responses should use a consistent JSON structure.
+
+### Success
 
 ```json
 {
+  "success": true,
+  "data": {}
+}
+```
+
+### Error
+
+```json
+{
+  "success": false,
   "error": {
     "code": "VALIDATION_ERROR",
-    "message": "The request contains invalid fields."
+    "message": "The supplied request is invalid."
   }
 }
 ```
 
-## Public endpoints
+Validation errors may include field-level details.
 
-| Method | Route | Purpose |
-|---|---|---|
-| GET | `/projects` | List published projects |
-| GET | `/projects/:slug` | Get one published project |
-| GET | `/categories` | List categories used by published projects |
+The API must not expose internal stack traces, secrets, database credentials, or sensitive implementation details.
 
-Optional query parameters for listing:
-- `category`
-- `featured`
-- `limit`
-- `cursor` or `page`
+## 4. Authentication Endpoints
 
-Set safe maximum page sizes. Do not return draft records, internal IDs where unnecessary, admin metadata, or private storage details.
+### GET `/auth/github`
 
-## Authentication endpoints
+Starts GitHub OAuth authentication.
 
-| Method | Route | Purpose |
-|---|---|---|
-| GET | `/auth/github` | Start GitHub OAuth |
-| GET | `/auth/github/callback` | Validate callback and create session |
-| GET | `/auth/session` | Return current authenticated admin identity/status |
-| POST | `/auth/logout` | Revoke session and clear cookie |
+Responsibilities:
 
-The callback must validate one-time OAuth state and verify identity server-side.
+- Generate a cryptographically secure OAuth state value.
+- Store the state with a short expiration.
+- Redirect the administrator to GitHub authorization.
+- Request only the permissions required for identity verification.
 
-## Admin endpoints
+The state must be validated during the callback.
 
-| Method | Route | Purpose |
-|---|---|---|
-| GET | `/admin/projects` | List all projects, including drafts |
-| POST | `/admin/projects` | Create project |
-| GET | `/admin/projects/:id` | Get project for editing |
-| PUT | `/admin/projects/:id` | Replace/update project fields |
-| DELETE | `/admin/projects/:id` | Delete project |
-| POST | `/admin/projects/:id/images` | Upload image |
-| PATCH | `/admin/projects/:id/images/reorder` | Update image order |
-| DELETE | `/admin/projects/:id/images/:imageId` | Remove image |
-| POST | `/admin/projects/:id/videos` | Add video reference |
-| DELETE | `/admin/projects/:id/videos/:videoId` | Remove video reference |
-| POST | `/admin/projects/:id/publish` | Publish project |
-| POST | `/admin/projects/:id/unpublish` | Return project to draft |
+### GET `/auth/github/callback`
 
-All admin endpoints must independently authenticate and authorize the request. A frontend route guard is not sufficient.
+Handles the GitHub OAuth callback.
 
-## Project create/update payload
+Responsibilities:
+
+1. Validate the OAuth state.
+2. Reject expired or previously used state values.
+3. Exchange the authorization code server-side.
+4. Retrieve the authenticated GitHub profile.
+5. Verify the GitHub username using the server-side administrator allowlist.
+6. Reject unauthorized accounts.
+7. Create a short-lived, single-use login ticket if the authentication proof of concept uses that flow.
+8. Redirect to the approved frontend origin.
+
+The authorization code and GitHub client secret must never be exposed to frontend JavaScript.
+
+### POST `/auth/session/exchange`
+
+Proposed endpoint for exchanging a short-lived login ticket within the tested embedded session-establishment context.
+
+Responsibilities:
+
+- Validate the ticket.
+- Confirm that it has not expired.
+- Confirm that it has not previously been used.
+- Confirm the associated administrator remains authorized.
+- Consume the ticket atomically.
+- Establish the session cookie if the browser supports the selected authentication design.
+
+This endpoint is conditional on the cross-site authentication proof of concept. Its final contract must be adjusted if a different secure approach is selected.
+
+### GET `/auth/session`
+
+Returns the current authenticated administrator's session information.
+
+Example:
 
 ```json
 {
-  "title": "Example project",
-  "slug": "example-project",
-  "summary": "A short summary.",
-  "description": "Project description.",
-  "purpose": "What the project was built to achieve.",
-  "significance": "Why the project matters.",
-  "category": "Web Development",
-  "technologies": ["React", "TypeScript", "Cloudflare"],
-  "githubUrl": "https://github.com/example/repository",
-  "liveDemoUrl": "https://example.com",
-  "status": "draft",
-  "featured": false,
-  "displayOrder": 10
+  "success": true,
+  "data": {
+    "authenticated": true,
+    "administrator": {
+      "username": "authorized-github-user"
+    },
+    "csrfToken": "session-bound-csrf-token"
+  }
 }
 ```
 
-The server validates slug uniqueness, field lengths, URL schemes, enum values, and list limits. New projects default to `draft`.
+The response must not contain the raw session credential.
 
-## Image upload
+An unauthenticated request must return HTTP `401`.
 
-- Content type: `multipart/form-data`.
-- Field: `file`.
-- Optional fields: `altText`, `isThumbnail`.
-- Enforce the seven-image maximum server-side.
-- Allow only approved raster image formats; reject SVG unless a safe sanitization strategy is explicitly implemented.
-- Validate actual file content where practical, not only the client-supplied MIME header.
-- Enforce a documented maximum file size.
-- Generate the R2 key on the server.
+### POST `/auth/logout`
 
-## Video reference
+Terminates the current session.
 
-Accept only approved Google Drive URL formats. Parse and normalize the URL server-side; do not allow arbitrary iframe HTML or arbitrary embed origins. Enforce a maximum of two video references per project.
+Responsibilities:
 
-## Status codes
+- Validate the session.
+- Apply CSRF protection.
+- Revoke the server-side session.
+- Expire the session cookie.
 
-- `200` successful read/update.
-- `201` created.
-- `204` successful delete with no response body.
-- `400` malformed request.
-- `401` no valid session.
-- `403` authenticated but not authorized / CSRF failure.
-- `404` resource not found.
-- `409` duplicate slug or conflicting state.
-- `413` upload too large.
-- `415` unsupported media type.
-- `422` semantic validation failure.
-- `429` rate limit exceeded.
-- `500` unexpected server error.
+## 5. Public Project Endpoints
 
-Avoid returning stack traces or internal exception details to clients.
+### GET `/projects`
+
+Returns published projects only.
+
+Supported query parameters:
+
+| Parameter | Description |
+|---|---|
+| `category` | Filter by category |
+| `technology` | Filter by technology |
+| `featured` | Filter featured projects |
+| `limit` | Maximum number of returned records |
+| `cursor` | Pagination cursor |
+
+Public responses must never expose draft records or administrative metadata.
+
+Projects should be ordered using their display order, with a predictable secondary ordering.
+
+### GET `/projects/:slug`
+
+Returns a single published project.
+
+If the project does not exist or is not published, return HTTP `404`.
+
+The endpoint must not reveal whether an unpublished project exists.
+
+## 6. Administrative Project Endpoints
+
+Every endpoint in this section requires a valid administrator session and CSRF protection for state-changing requests.
+
+### GET `/admin/projects`
+
+Returns projects visible to administrators, including drafts and published projects.
+
+Supported query parameters:
+
+| Parameter | Description |
+|---|---|
+| `status` | Filter by draft or published |
+| `category` | Filter by category |
+| `featured` | Filter featured projects |
+| `search` | Search project titles and descriptions |
+| `limit` | Maximum number of returned records |
+| `cursor` | Pagination cursor |
+
+### POST `/admin/projects`
+
+Creates a project.
+
+Example request:
+
+```json
+{
+  "title": "Project Title",
+  "slug": "project-title",
+  "description": "Project description.",
+  "purpose": "Why the project was created.",
+  "significance": "What makes the project important.",
+  "category": "Web Development",
+  "technologies": [
+    "React",
+    "TypeScript",
+    "Tailwind CSS"
+  ],
+  "thumbnailMediaId": "media-id",
+  "galleryMediaIds": [],
+  "videos": [],
+  "githubUrl": null,
+  "liveDemoUrl": null,
+  "status": "draft",
+  "featured": false,
+  "displayOrder": 0
+}
+```
+
+The API must validate the supplied data and enforce the project media limits.
+
+New projects should default to draft status unless an explicitly authorized publishing operation is requested.
+
+### GET `/admin/projects/:id`
+
+Returns the complete administrative representation of a project, including draft content and media references.
+
+### PATCH `/admin/projects/:id`
+
+Updates an existing project.
+
+The API must validate all supplied fields, enforce unique slugs, and update the modification timestamp.
+
+### DELETE `/admin/projects/:id`
+
+Deletes a project.
+
+Deletion must be authorized and audited. The implementation should use a safe deletion strategy that prevents accidental loss of media still referenced by another project.
+
+## 7. Publishing and Preview
+
+### POST `/admin/projects/:id/publish`
+
+Publishes a project after validating that all required publishing fields and media references are valid.
+
+### POST `/admin/projects/:id/unpublish`
+
+Changes a published project back to draft status.
+
+### GET `/admin/projects/:id/preview`
+
+Returns a preview representation of a project, including draft content.
+
+This endpoint must require administrator authentication.
+
+Draft previews must not become publicly accessible through the public project endpoints.
+
+## 8. Media Endpoints
+
+### POST `/admin/media`
+
+Uploads an image.
+
+The endpoint must:
+
+- Require an authenticated administrator.
+- Validate the request and CSRF token.
+- Validate the file size.
+- Validate the declared MIME type.
+- Inspect the file signature.
+- Reject unsupported formats.
+- Generate a safe, unique object key.
+- Store the object in the configured R2 bucket.
+- Store the associated metadata.
+- Return the media identifier and display URL.
+
+The frontend must not receive R2 credentials.
+
+### DELETE `/admin/media/:id`
+
+Deletes a media object when it is no longer referenced by a project.
+
+The backend must verify that the media is not currently required by another project.
+
+### GET `/media/:key`
+
+Provides controlled public access to media approved for public display.
+
+The Worker must ensure that private or unpublished project media is not exposed through this endpoint.
+
+## 9. Project Data Model
+
+A project should contain:
+
+| Field | Description |
+|---|---|
+| `id` | Unique identifier |
+| `title` | Project name |
+| `slug` | Unique URL-friendly identifier |
+| `description` | Project description |
+| `purpose` | Reason for creating the project |
+| `significance` | Project value or importance |
+| `category` | Project category |
+| `technologies` | Associated technologies and tools |
+| `thumbnailMediaId` | Thumbnail reference |
+| `galleryMediaIds` | Up to seven image references |
+| `videos` | Up to two external video references |
+| `githubUrl` | Optional GitHub URL |
+| `liveDemoUrl` | Optional live demonstration URL |
+| `status` | Draft or published |
+| `featured` | Featured project flag |
+| `displayOrder` | Display priority |
+| `createdAt` | Creation timestamp |
+| `updatedAt` | Last modification timestamp |
+| `publishedAt` | Publication timestamp, when applicable |
+
+The database may normalize technologies and media references into separate tables.
+
+## 10. Validation Rules
+
+The backend must enforce:
+
+- Required project title.
+- Valid and unique slug.
+- Valid project status.
+- Valid category.
+- Valid technology entries.
+- Maximum seven gallery images.
+- Maximum two external videos.
+- Valid thumbnail reference.
+- Valid GitHub and live demonstration URLs.
+- Valid Google Drive video embed references.
+- Valid media ownership and references.
+- Valid featured and display-order values.
+
+Client-side validation is supplementary. Server-side validation is mandatory.
+
+## 11. HTTP Status Codes
+
+| Status | Meaning |
+|---|---|
+| `200` | Successful request |
+| `201` | Resource created |
+| `204` | Successful request with no response body |
+| `400` | Invalid request |
+| `401` | Authentication required |
+| `403` | Authenticated but unauthorized or CSRF validation failed |
+| `404` | Resource not found |
+| `409` | Conflict, such as duplicate slug |
+| `413` | Request or file too large |
+| `415` | Unsupported media type |
+| `422` | Request validation failed |
+| `429` | Rate limit exceeded |
+| `500` | Internal server error |
+
+## 12. API Security Requirements
+
+- HTTPS is mandatory.
+- Protected endpoints require server-validated sessions.
+- State-changing requests require CSRF protection.
+- CORS must allow only the approved frontend origin.
+- Credentialed requests must never use wildcard CORS origins.
+- Authentication and upload endpoints must be rate-limited.
+- Public project endpoints must expose published projects only.
+- Administrative responses must not expose secrets or raw session credentials.
+- Error messages must not disclose internal implementation details.
+
+## 13. API Versioning
+
+All application endpoints use the `/api/v1` prefix.
+
+Breaking API changes should be introduced through a new version rather than silently changing existing contracts.
+
+## 14. Implementation Status
+
+This document defines the proposed API contract.
+
+The routes are specifications, not proof that the endpoints have been implemented.
+
+Authentication endpoints dependent on the cross-site session design remain subject to the browser proof of concept.
