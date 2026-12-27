@@ -48,7 +48,7 @@
 | `is_thumbnail` | INTEGER | Boolean 0/1 |
 | `created_at` | TEXT | UTC |
 
-Enforce a maximum of seven images per project in application logic and test it. The thumbnail should preferably reference one of the project's image records rather than duplicate the file.
+There is no application-level maximum number of images. The thumbnail should preferably reference one of the project's image records rather than duplicate the file.
 
 ### `project_videos`
 
@@ -62,7 +62,7 @@ Enforce a maximum of seven images per project in application logic and test it. 
 | `display_order` | INTEGER | Order |
 | `created_at` | TEXT | UTC |
 
-Enforce no more than two videos per project.
+There is no application-level maximum number of videos per project.
 
 ### `admin_sessions` (if database-backed sessions are selected)
 

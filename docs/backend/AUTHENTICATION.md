@@ -105,7 +105,7 @@ Current flow and pending stages:
 12. The frontend exchanges the ticket atomically through `POST /api/v1/auth/session/exchange`, consuming the ticket on first use. The endpoint returns a session-bound CSRF token and never returns the raw session identifier. **Implemented.**
 13. Worker issues a secure, partitioned HttpOnly session cookie with `Secure`, `SameSite=None`, `Partitioned`, `Path=/api/v1`, and a 30-minute lifetime. **Implemented; browser compatibility remains unverified.**
 14. The frontend validates the active session through `GET /api/v1/auth/session`; the Worker verifies the hashed cookie identifier, expiry, revocation state, and current numeric administrator allowlist. **Implemented.**
-15. Authenticated state-changing admin routes use reusable CSRF middleware to verify the active session, exact allowed origin, and the session-bound `X-CSRF-Token`. **Implemented; no admin mutation routes exist yet.**
+15. Authenticated state-changing admin routes use reusable CSRF middleware to verify the active session, exact allowed origin, and the session-bound `X-CSRF-Token`. **Implemented for admin project mutations.**
 16. The frontend calls `POST /api/v1/auth/logout`; the Worker applies CSRF enforcement, revokes the session by hash, and clears the authentication cookie. **Implemented.**
 
 Do not request repository access or any additional OAuth scopes unless a future feature explicitly requires them.
@@ -187,4 +187,4 @@ Production authentication is blocked until:
 ## 12. Current implementation status
 
 - **Implemented:** D1 schema tables for `admin_sessions`, `oauth_states`, `login_tickets`, and `admin_audit_events` (`0003_authentication.sql`, `0004_audit_events.sql`); exact-origin CORS and preflight middleware (`workers/api/src/middleware/cors.ts`); reusable CSRF enforcement middleware for authenticated state-changing routes; `X-CSRF-Token` header constant (`workers/api/src/config/constants.ts`); `GET /api/v1/auth/github`; `GET /api/v1/auth/github/callback`; `POST /api/v1/auth/session/exchange`; `GET /api/v1/auth/session`; `POST /api/v1/auth/logout`; cryptographic OAuth state generation, hashing, expiry, atomic one-time consumption, and cleanup; server-side GitHub code exchange and identity lookup; numeric GitHub administrator allowlist enforcement; short-lived hashed login-ticket issuance; hashed session and CSRF-token storage; secure partitioned session-cookie issuance with a documented 30-minute lifetime; active-session validation using the hashed cookie identifier, expiry, revocation, and current administrator allowlist; CSRF-protected session revocation and cookie clearing.
-- **Not yet implemented:** admin CRUD routes and the CHIPS browser proof of concept.
+- **Implemented:** authenticated admin project CRUD routes, publication transitions, soft deletion, and append-only audit events. **Not yet implemented:** the CHIPS browser proof of concept.

@@ -182,7 +182,7 @@ Supported query parameters:
 | `featured` | Filter featured projects |
 | `search` | Search project titles and descriptions |
 | `limit` | Maximum number of returned records |
-| `cursor` | Pagination cursor |
+| `offset` | Pagination offset |
 
 ### POST `/admin/projects`
 
@@ -193,7 +193,6 @@ Example request:
 ```json
 {
   "title": "Project Title",
-  "slug": "project-title",
   "description": "Project description.",
   "purpose": "Why the project was created.",
   "significance": "What makes the project important.",
@@ -214,7 +213,7 @@ Example request:
 }
 ```
 
-The API must validate the supplied data and enforce the project media limits.
+The API must validate the supplied data. There is no application-level count limit for project images or videos; the existing single-thumbnail database constraint remains enforced.
 
 New projects should default to draft status unless an explicitly authorized publishing operation is requested.
 
@@ -322,8 +321,8 @@ The backend must enforce:
 - Valid project status.
 - Valid category.
 - Valid technology entries.
-- Maximum seven gallery images.
-- Maximum two external videos.
+- No application-level gallery image count limit.
+- No application-level external video count limit.
 - Valid thumbnail reference.
 - Valid GitHub and live demonstration URLs.
 - Valid Google Drive video embed references.
