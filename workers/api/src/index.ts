@@ -7,6 +7,7 @@ import { handleError } from './middleware/error-handler';
 import { getOrCreateRequestId } from './middleware/request-id';
 import { Router } from './router';
 import { registerHealthRoutes } from './routes/health';
+import { registerProjectRoutes } from './routes/projects';
 import type { RequestContext } from './types/api';
 import type { Env } from './types/env';
 import { HttpError } from './utils/http-error';
@@ -14,6 +15,7 @@ import { HttpError } from './utils/http-error';
 export function createRouter(): Router {
   const router = new Router();
   registerHealthRoutes(router);
+  registerProjectRoutes(router);
   return router;
 }
 

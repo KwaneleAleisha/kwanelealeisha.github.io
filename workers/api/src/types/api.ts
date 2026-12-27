@@ -1,3 +1,4 @@
+import type { VideoProvider } from './database';
 import type { Env } from './env';
 
 export type ErrorCode =
@@ -55,6 +56,55 @@ export interface DatabaseHealthData {
   readonly environment: string;
   readonly version: string;
   readonly timestamp: string;
+}
+
+export interface PublicProjectImage {
+  readonly id: string;
+  readonly url: string;
+  readonly altText: string;
+  readonly displayOrder: number;
+  readonly isThumbnail: boolean;
+}
+
+export interface PublicProjectVideo {
+  readonly id: string;
+  readonly provider: VideoProvider;
+  readonly embedUrl: string;
+  readonly title: string | null;
+  readonly displayOrder: number;
+}
+
+export interface PublicProject {
+  readonly id: string;
+  readonly title: string;
+  readonly slug: string;
+  readonly summary: string;
+  readonly description: string;
+  readonly purpose: string;
+  readonly significance: string;
+  readonly category: string;
+  readonly technologies: readonly string[];
+  readonly githubUrl: string | null;
+  readonly liveDemoUrl: string | null;
+  readonly featured: boolean;
+  readonly displayOrder: number;
+  readonly thumbnail: PublicProjectImage | null;
+  readonly images: readonly PublicProjectImage[];
+  readonly videos: readonly PublicProjectVideo[];
+  readonly publishedAt: string | null;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ProjectPagination {
+  readonly limit: number;
+  readonly hasMore: boolean;
+  readonly nextCursor: string | null;
+}
+
+export interface PublicProjectsListData {
+  readonly items: readonly PublicProject[];
+  readonly pagination: ProjectPagination;
 }
 
 export interface RequestContext {

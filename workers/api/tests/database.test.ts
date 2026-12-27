@@ -16,6 +16,7 @@ const EXPECTED_INDEXES = [
   'idx_projects_slug',
   'idx_projects_status_featured_display_order',
   'idx_projects_category_status_display_order',
+  'idx_projects_deleted_at',
   'idx_project_images_project_display_order',
   'idx_project_images_single_thumbnail',
   'idx_project_videos_project_display_order',
@@ -255,5 +256,50 @@ describe('D1 database migrations and constraints', () => {
   it('keeps media count limits configured for application logic', () => {
     expect(MAX_PROJECT_IMAGES).toBe(7);
     expect(MAX_PROJECT_VIDEOS).toBe(2);
+  });
+
+  it('enforces non-empty soft-delete metadata when set', async () => {
+    await env.DB.prepare(
+      `INSERT INTO projects (id, title, slug, status, deleted_at, deleted_by)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(
+        'proj-soft-del',
+        'Soft Deleted',
+        'soft-deleted',
+        'published',
+        '2026-12-27T10:00:00.000Z',
+        '123456',
+      )
+      .run();
+
+    const row = await env.DB.prepare(
+      'SELECT deleted_at, deleted_by FROM projects WHERE id = ?',
+    )
+      .bind('proj-soft-del')
+      .first<{ deleted_at: string | null; deleted_by: string | null }>();
+
+    expect(row).toEqual({
+      deleted_at: '2026-12-27T10:00:00.000Z',
+      deleted_by: '123456',
+    });
+
+    await expect(
+      env.DB.prepare(
+        `INSERT INTO projects (id, title, slug, deleted_at)
+         VALUES (?, ?, ?, ?)`,
+      )
+        .bind('proj-bad-del-at', 'Bad Deleted At', 'bad-deleted-at', '   ')
+        .run(),
+    ).rejects.toThrow(/CHECK/i);
+
+    await expect(
+      env.DB.prepare(
+        `INSERT INTO projects (id, title, slug, deleted_by)
+         VALUES (?, ?, ?, ?)`,
+      )
+        .bind('proj-bad-del-by', 'Bad Deleted By', 'bad-deleted-by', '')
+        .run(),
+    ).rejects.toThrow(/CHECK/i);
   });
 });

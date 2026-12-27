@@ -22,6 +22,8 @@ export interface ProjectRow {
   readonly created_at: string;
   readonly updated_at: string;
   readonly published_at: string | null;
+  readonly deleted_at: string | null;
+  readonly deleted_by: string | null;
 }
 
 export interface ProjectImageRow {

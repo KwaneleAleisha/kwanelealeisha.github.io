@@ -11,6 +11,9 @@ export const CSRF_TOKEN_HEADER = 'X-CSRF-Token';
 export const MAX_PROJECT_IMAGES = 7;
 export const MAX_PROJECT_VIDEOS = 2;
 
+export const DEFAULT_PROJECTS_PAGE_LIMIT = 12;
+export const MAX_PROJECTS_PAGE_LIMIT = 50;
+
 export const ALLOWED_CORS_METHODS = [
   'GET',
   'POST',
