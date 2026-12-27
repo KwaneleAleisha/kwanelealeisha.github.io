@@ -7,8 +7,8 @@ API_VERSION=v1
 FRONTEND_ORIGIN=http://localhost:5173
 ALLOWED_ORIGINS=http://127.0.0.1:5173
 
-# Future authentication secrets (NOT used in the foundation phase):
-# GITHUB_CLIENT_ID=
-# GITHUB_CLIENT_SECRET=
-# SESSION_SECRET=
-# ADMIN_GITHUB_USERS=
+# GitHub OAuth authentication (local development)
+GITHUB_CLIENT_ID=
+GITHUB_CLIENT_SECRET=
+SESSION_SECRET=
+ADMIN_GITHUB_USER_IDS=

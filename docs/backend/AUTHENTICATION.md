@@ -1,16 +1,21 @@
 # Authentication and Session Design
 
-**Status:** Proposed design. The cross-site session implementation must pass a browser proof of concept before production adoption.
+**Status:** Approved design (not yet implemented). OAuth endpoints, login-ticket exchange, session management, and CSRF enforcement have not been implemented yet. The cross-site session implementation must pass a browser proof of concept before production adoption.
 
 ## 1. Identity provider
 
 GitHub OAuth authenticates administrators.
 
-GitHub establishes identity. The application independently determines authorization using a server-side allowlist containing exactly two approved GitHub usernames.
+GitHub establishes identity. The application independently determines authorization using a server-side allowlist containing the exact numeric GitHub user IDs of the two approved administrators (never GitHub usernames, which can change):
+
+| Administrator | GitHub User ID |
+|---|---|
+| Kwanele Aleisha | `202992844` |
+| Katiso Ntseare | `110722193` |
 
 Both administrators have identical permissions.
 
-The frontend must never determine administrator privileges using client-supplied usernames, roles, or flags.
+The frontend must never determine administrator privileges using client-supplied usernames, IDs, roles, or flags.
 
 ## 2. Environment configuration
 
@@ -18,19 +23,25 @@ The Cloudflare Worker must receive the following protected configuration:
 
 - `GITHUB_CLIENT_ID`
 - `GITHUB_CLIENT_SECRET`
-- `ADMIN_GITHUB_USERS`
+- `ADMIN_GITHUB_USER_IDS`
 - `SESSION_SECRET`
 - `FRONTEND_ORIGIN`
 
-Example allowlist:
+Approved allowlist configuration:
 
 ```text
-ADMIN_GITHUB_USERS=github-login-one,github-login-two
+ADMIN_GITHUB_USER_IDS=202992844,110722193
 ```
 
-The example usernames must be replaced with the two confirmed administrator accounts.
+Registered OAuth callback URL (development Worker):
 
-Secrets must never be committed to source control or exposed through frontend environment variables.
+```text
+https://kwanele-portfolio-api.kwanele-portfolio.workers.dev/api/v1/auth/github/callback
+```
+
+Production will use a separate OAuth application and callback URL once production resources are provisioned.
+
+For local development, keep secrets and local overrides in `workers/api/.dev.vars` (gitignored); `workers/api/.dev.vars.example` keeps all authentication values empty. Secrets must never be committed to source control or exposed through frontend environment variables.
 
 ## 3. Hosting and browser constraints
 
@@ -72,34 +83,42 @@ If CHIPS is unreliable in supported browsers, evaluate a different architecture 
 
 ## 4. OAuth flow
 
-1. Administrator selects Sign in with GitHub.
-2. Worker generates a cryptographically random OAuth state value.
-3. Worker stores state with a short expiry and single-use enforcement.
-4. Worker redirects to GitHub.
-5. GitHub redirects to the registered Worker callback.
-6. Worker validates and consumes the OAuth state.
-7. Worker exchanges the authorization code server-side.
-8. Worker requests the authenticated GitHub user profile.
-9. Worker checks the account against `ADMIN_GITHUB_USERS`.
-10. Unauthorized accounts are denied without receiving an administrator session.
-11. Authorized accounts receive a short-lived, single-use login ticket.
-12. The frontend exchanges the ticket through the tested embedded session-establishment flow.
-13. Worker issues a secure session cookie.
+**OAuth scope:** `read:user` (minimum scope required to retrieve the authenticated user's numeric GitHub ID and profile identity; do not request repository access).
 
-Use the minimum OAuth scopes necessary to identify the account. Do not request repository access unless a future feature explicitly requires it.
+**Registered development callback URL:**
+
+`https://kwanele-portfolio-api.kwanele-portfolio.workers.dev/api/v1/auth/github/callback`
+
+Planned flow (not yet implemented):
+
+1. Administrator selects Sign in with GitHub (`GET /api/v1/auth/github`).
+2. Worker generates a cryptographically random OAuth state value.
+3. Worker stores only a hash of the state in D1 (`oauth_states`) with a short expiry and single-use enforcement.
+4. Worker redirects to GitHub requesting only the `read:user` scope.
+5. GitHub redirects to the registered Worker callback (`GET /api/v1/auth/github/callback`).
+6. Worker validates and atomically consumes the OAuth state.
+7. Worker exchanges the authorization code server-side using `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`.
+8. Worker requests the authenticated GitHub user profile from GitHub's API.
+9. Worker verifies the authenticated user's numeric GitHub ID against `ADMIN_GITHUB_USER_IDS` (never by username/login).
+10. Unauthorized accounts are denied without receiving a login ticket or administrator session.
+11. Authorized accounts receive a short-lived, single-use login ticket whose hash is stored in D1 (`login_tickets`).
+12. The frontend exchanges the ticket atomically through the tested embedded session-establishment endpoint (`POST /api/v1/auth/session/exchange`), consuming the ticket on first use.
+13. Worker issues a secure, partitioned HttpOnly session cookie (pending CHIPS browser proof-of-concept validation).
+
+Do not request repository access or any additional OAuth scopes unless a future feature explicitly requires them.
 
 ## 5. Session requirements
 
 - Generate cryptographically random session tokens.
-- Store only a secure hash of each session token in D1.
-- Use `HttpOnly`, `Secure`, and `Partitioned` cookie attributes where supported by the selected CHIPS implementation.
-- Use an appropriate `SameSite` policy for the embedded request context.
+- Store only a secure hash of each session token in D1 (`admin_sessions`).
+- Store only a secure hash of the session-bound CSRF token in D1 (`csrf_token_hash`).
+- Use `HttpOnly`, `Secure`, `SameSite=None`, and `Partitioned` cookie attributes where validated by the CHIPS browser proof of concept.
 - Set a narrow cookie path and explicit expiry.
 - Rotate sessions after authentication.
 - Enforce idle and absolute expiration.
-- Revoke server-side sessions on logout.
+- Revoke server-side sessions on logout (`revoked_at`).
 - Never expose session tokens to JavaScript, localStorage, URLs, or logs.
-- Revalidate administrator authorization on protected requests.
+- Revalidate the session's numeric `github_user_id` against `ADMIN_GITHUB_USER_IDS` on every protected request.
 - Provide a process for revoking all sessions belonging to a compromised account.
 
 ## 6. CSRF protection
@@ -126,36 +145,41 @@ The Worker must:
 
 ## 8. Session validation endpoint
 
-`GET /api/v1/auth/session`
+`GET /api/v1/auth/session` *(planned — not yet implemented)*
 
-Returns the current authenticated administrator identity and session status.
+Returns the current authenticated administrator identity (numeric GitHub user ID and login metadata), session status, and the session-bound CSRF token.
 
-It must not expose session tokens or OAuth credentials.
+It must return HTTP `401` when unauthenticated and must never expose raw session tokens or OAuth credentials.
 
 ## 9. Logout
 
-`POST /api/v1/auth/logout`
+`POST /api/v1/auth/logout` *(planned — not yet implemented)*
 
-The Worker must revoke the current server-side session and expire the corresponding cookie.
+The Worker must revoke the current server-side session (`revoked_at`) and expire the corresponding cookie.
 
-Logout must be protected against CSRF.
+Logout must be protected against CSRF using exact `Origin` validation and the session-bound `X-CSRF-Token` header.
 
 ## 10. Failure handling
 
 - Return generic authentication errors.
-- Do not reveal whether arbitrary GitHub usernames are allowlisted.
-- Reject expired, reused, or invalid login tickets.
+- Do not reveal whether arbitrary GitHub accounts or numeric user IDs are allowlisted.
+- Reject expired, reused, or invalid OAuth states and login tickets.
 - Never create a session for an unauthorized GitHub account.
-- Log security events without recording credentials, OAuth codes, or session tokens.
+- Log security events without recording credentials, OAuth codes, login tickets, or session tokens.
 
 ## 11. Production release requirements
 
 Production authentication is blocked until:
 
-- The cross-site session proof of concept passes.
-- Both authorized accounts can authenticate.
+- The cross-site session (CHIPS) browser proof of concept passes.
+- Both approved administrator IDs (`202992844` and `110722193`) can authenticate.
 - Unauthorized accounts are denied.
 - Session expiry and revocation work.
 - CSRF and CORS tests pass.
 - Browser compatibility is verified.
 - No sensitive credentials are exposed to the frontend.
+
+## 12. Current implementation status
+
+- **Implemented:** D1 schema tables for `admin_sessions`, `oauth_states`, `login_tickets`, and `admin_audit_events` (`0003_authentication.sql`, `0004_audit_events.sql`); exact-origin CORS and preflight middleware (`workers/api/src/middleware/cors.ts`); `X-CSRF-Token` header constant (`workers/api/src/config/constants.ts`).
+- **Not yet implemented:** `GET /api/v1/auth/github`, `GET /api/v1/auth/github/callback`, `POST /api/v1/auth/session/exchange`, `GET /api/v1/auth/session`, `POST /api/v1/auth/logout`, authentication/CSRF middleware, and the CHIPS browser proof of concept.
