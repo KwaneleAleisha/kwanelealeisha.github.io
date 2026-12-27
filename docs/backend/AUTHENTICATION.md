@@ -1,6 +1,6 @@
 # Authentication and Session Design
 
-**Status:** Approved design (not yet implemented). OAuth endpoints, login-ticket exchange, session management, and CSRF enforcement have not been implemented yet. The cross-site session implementation must pass a browser proof of concept before production adoption.
+**Status:** Partially implemented. GitHub OAuth authorization, callback validation, administrator allowlist checks, single-use login-ticket issuance, and secure login-ticket exchange with session-cookie issuance are implemented. CSRF enforcement, logout, session validation, and CHIPS compatibility verification remain pending. The cross-site session implementation must pass a browser proof of concept before production adoption.
 
 ## 1. Identity provider
 
@@ -62,9 +62,9 @@ The authentication implementation must account for:
 - CSRF protection.
 - Browser compatibility.
 
-### Proposed session strategy
+### Current session strategy (pending browser verification)
 
-Evaluate CHIPS (Cookies Having Independent Partitioned State) using a partitioned, HttpOnly session cookie.
+The implementation uses CHIPS (Cookies Having Independent Partitioned State) attributes on a partitioned, HttpOnly session cookie.
 
 The cookie must be established in the correct embedded browser context, with the GitHub Pages site as the top-level partition key.
 
@@ -89,7 +89,7 @@ If CHIPS is unreliable in supported browsers, evaluate a different architecture 
 
 `https://kwanele-portfolio-api.kwanele-portfolio.workers.dev/api/v1/auth/github/callback`
 
-Planned flow (not yet implemented):
+Current flow and pending stages:
 
 1. Administrator selects Sign in with GitHub (`GET /api/v1/auth/github`).
 2. Worker generates a cryptographically random OAuth state value.
@@ -101,9 +101,9 @@ Planned flow (not yet implemented):
 8. Worker requests the authenticated GitHub user profile from GitHub's API.
 9. Worker verifies the authenticated user's numeric GitHub ID against `ADMIN_GITHUB_USER_IDS` (never by username/login).
 10. Unauthorized accounts are denied without receiving a login ticket or administrator session.
-11. Authorized accounts receive a short-lived, single-use login ticket whose hash is stored in D1 (`login_tickets`).
-12. The frontend exchanges the ticket atomically through the tested embedded session-establishment endpoint (`POST /api/v1/auth/session/exchange`), consuming the ticket on first use.
-13. Worker issues a secure, partitioned HttpOnly session cookie (pending CHIPS browser proof-of-concept validation).
+11. Authorized accounts receive a short-lived, single-use login ticket whose hash is stored in D1 (`login_tickets`). **Implemented.**
+12. The frontend exchanges the ticket atomically through `POST /api/v1/auth/session/exchange`, consuming the ticket on first use. The endpoint returns a session-bound CSRF token and never returns the raw session identifier. **Implemented.**
+13. Worker issues a secure, partitioned HttpOnly session cookie with `Secure`, `SameSite=None`, `Partitioned`, `Path=/api/v1`, and a 30-minute lifetime. **Implemented; browser compatibility remains unverified.**
 
 Do not request repository access or any additional OAuth scopes unless a future feature explicitly requires them.
 
@@ -181,5 +181,5 @@ Production authentication is blocked until:
 
 ## 12. Current implementation status
 
-- **Implemented:** D1 schema tables for `admin_sessions`, `oauth_states`, `login_tickets`, and `admin_audit_events` (`0003_authentication.sql`, `0004_audit_events.sql`); exact-origin CORS and preflight middleware (`workers/api/src/middleware/cors.ts`); `X-CSRF-Token` header constant (`workers/api/src/config/constants.ts`).
-- **Not yet implemented:** `GET /api/v1/auth/github`, `GET /api/v1/auth/github/callback`, `POST /api/v1/auth/session/exchange`, `GET /api/v1/auth/session`, `POST /api/v1/auth/logout`, authentication/CSRF middleware, and the CHIPS browser proof of concept.
+- **Implemented:** D1 schema tables for `admin_sessions`, `oauth_states`, `login_tickets`, and `admin_audit_events` (`0003_authentication.sql`, `0004_audit_events.sql`); exact-origin CORS and preflight middleware (`workers/api/src/middleware/cors.ts`); `X-CSRF-Token` header constant (`workers/api/src/config/constants.ts`); `GET /api/v1/auth/github`; `GET /api/v1/auth/github/callback`; `POST /api/v1/auth/session/exchange`; cryptographic OAuth state generation, hashing, expiry, atomic one-time consumption, and cleanup; server-side GitHub code exchange and identity lookup; numeric GitHub administrator allowlist enforcement; short-lived hashed login-ticket issuance; hashed session and CSRF-token storage; secure partitioned session-cookie issuance with a documented 30-minute lifetime.
+- **Not yet implemented:** `GET /api/v1/auth/session`, `POST /api/v1/auth/logout`, authentication/CSRF enforcement middleware, session revocation behavior, and the CHIPS browser proof of concept.

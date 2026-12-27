@@ -6,6 +6,18 @@ export const REQUEST_ID_HEADER = 'X-Request-Id';
 
 export const CSRF_TOKEN_HEADER = 'X-CSRF-Token';
 
+export const GITHUB_OAUTH_AUTHORIZE_URL =
+  'https://github.com/login/oauth/authorize';
+export const GITHUB_OAUTH_TOKEN_URL =
+  'https://github.com/login/oauth/access_token';
+export const GITHUB_API_USER_URL = 'https://api.github.com/user';
+export const GITHUB_OAUTH_CALLBACK_URL =
+  'https://kwanele-portfolio-api.kwanele-portfolio.workers.dev/api/v1/auth/github/callback';
+export const GITHUB_OAUTH_SCOPE = 'read:user';
+
+export const SESSION_COOKIE_NAME = '__Secure-kwanele_admin_session';
+export const SESSION_LIFETIME_SECONDS = 30 * 60;
+
 // Application-level media limits from docs/backend/DATABASE-DESIGN.md.
 // Enforced in application logic rather than database constraints alone.
 export const MAX_PROJECT_IMAGES = 7;
