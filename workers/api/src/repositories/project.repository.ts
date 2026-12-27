@@ -43,6 +43,8 @@ const PROJECT_SELECT_COLUMNS = `
   p.published_at,
   p.deleted_at,
   p.deleted_by
+  ,p.archived_at
+  ,p.archived_by
 `;
 
 const PROJECT_IMAGE_SELECT_COLUMNS = `
@@ -72,7 +74,7 @@ export interface AdminProjectListParams {
   readonly offset: number;
   readonly includeDeleted: boolean;
   readonly search?: string;
-  readonly status?: 'draft' | 'published';
+  readonly status?: 'draft' | 'published' | 'archived';
   readonly category?: string;
   readonly featured?: boolean;
   readonly sort: 'createdAt' | 'displayOrder' | 'title' | 'featured';
@@ -164,6 +166,7 @@ export async function findPublishedProjectBySlug(
     FROM projects p
     WHERE p.slug = ?
       AND p.status = 'published'
+      AND p.archived_at IS NULL
       AND p.deleted_at IS NULL
     LIMIT 1
   `;
@@ -260,12 +263,12 @@ export async function insertProjectWithAudit(
     db.prepare(`INSERT INTO projects
       (id, title, slug, summary, description, purpose, significance, category,
        technologies_json, github_url, live_demo_url, status, featured, display_order,
-       created_at, updated_at, published_at, deleted_at, deleted_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+       created_at, updated_at, published_at, deleted_at, deleted_by, archived_at, archived_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(row.id, row.title, row.slug, row.summary, row.description, row.purpose,
         row.significance, row.category, row.technologies_json, row.github_url,
         row.live_demo_url, row.status, row.featured, row.display_order,
-        row.created_at, row.updated_at, row.published_at, row.deleted_at, row.deleted_by),
+        row.created_at, row.updated_at, row.published_at, row.deleted_at, row.deleted_by, row.archived_at, row.archived_by),
     prepareAuditEventInsert(db, audit),
   ]);
 }
@@ -279,7 +282,7 @@ export async function updateProjectWithAudit(
   const allowedColumns = new Set([
     'title', 'slug', 'summary', 'description', 'purpose', 'significance',
     'category', 'technologies_json', 'github_url', 'live_demo_url', 'status',
-    'featured', 'display_order', 'updated_at', 'published_at', 'deleted_at', 'deleted_by',
+    'featured', 'display_order', 'updated_at', 'published_at', 'deleted_at', 'deleted_by', 'archived_at', 'archived_by',
   ]);
   const entries = Object.entries(updates).filter(([column]) => allowedColumns.has(column));
   const assignments = entries.map(([column]) => `${column} = ?`);

@@ -10,6 +10,7 @@ import { registerAuthRoutes } from './routes/auth';
 import { registerHealthRoutes } from './routes/health';
 import { registerProjectRoutes } from './routes/projects';
 import { registerAdminProjectRoutes } from './routes/admin-projects';
+import { registerMediaRoutes } from './routes/media';
 import type { RequestContext } from './types/api';
 import type { Env } from './types/env';
 import { HttpError } from './utils/http-error';
@@ -20,6 +21,7 @@ export function createRouter(): Router {
   registerHealthRoutes(router);
   registerProjectRoutes(router);
   registerAdminProjectRoutes(router);
+  registerMediaRoutes(router);
   return router;
 }
 

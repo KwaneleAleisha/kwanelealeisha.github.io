@@ -11,6 +11,8 @@ import {
   parseAdminProjectBody,
   restoreAdminProject,
   updateAdminProject,
+  archiveAdminProject,
+  restoreArchivedProject,
 } from '../services/admin-project.service';
 import type { RouteHandler, Router } from '../router';
 import type { RequestContext } from '../types/api';
@@ -80,6 +82,15 @@ async function handleRestore(context: RequestContext): Promise<Response> {
   return jsonSuccess(await restoreAdminProject(context.env, githubUserId, id), { requestId: context.requestId });
 }
 
+async function handleArchive(context: RequestContext): Promise<Response> {
+  const user = await requireWriteSession(context);
+  return jsonSuccess(await archiveAdminProject(context.env, user, context.params.id ?? ''), { requestId: context.requestId });
+}
+async function handleUnarchive(context: RequestContext): Promise<Response> {
+  const user = await requireWriteSession(context);
+  return jsonSuccess(await restoreArchivedProject(context.env, user, context.params.id ?? ''), { requestId: context.requestId });
+}
+
 function safeAdminHandler(handler: RouteHandler): RouteHandler {
   return async (context) => {
     try {
@@ -101,4 +112,6 @@ export function registerAdminProjectRoutes(router: Router): void {
   router.post(`${API_BASE_PATH}/admin/projects/:id/unpublish`, safeAdminHandler((context) => handlePublish(context, false)));
   router.delete(`${API_BASE_PATH}/admin/projects/:id`, safeAdminHandler(handleDelete));
   router.post(`${API_BASE_PATH}/admin/projects/:id/restore`, safeAdminHandler(handleRestore));
+  router.post(`${API_BASE_PATH}/admin/projects/:id/archive`, safeAdminHandler(handleArchive));
+  router.post(`${API_BASE_PATH}/admin/projects/:id/unarchive`, safeAdminHandler(handleUnarchive));
 }
