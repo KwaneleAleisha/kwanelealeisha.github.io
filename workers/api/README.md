@@ -1,37 +1,65 @@
 # Kwanele Aleisha Portfolio API (`workers/api`)
 
-Isolated Cloudflare Workers + D1 backend foundation for the portfolio. Local development only—no remote Cloudflare resources, R2 buckets, authentication flows, or deployments are provisioned in this phase.
+Cloudflare Workers + D1 + R2 backend foundation for the portfolio. The project supports local development and has provisioned remote development resources. The Worker has not yet been deployed.
+
+## Development Resources
+
+| Resource | Name | Status |
+|---|---|---|
+| Cloudflare Worker | `kwanele-portfolio-api` | Not deployed |
+| D1 database | `kwanele-portfolio-db-dev` | Created; migrations applied |
+| R2 bucket | `kwanele-portfolio-media-dev` | Created |
+| Production D1 | `kwanele-portfolio-db-prod` | Not provisioned |
+| Production Worker | `kwanele-portfolio-api-prod` | Not deployed |
+
+The four development D1 migrations have been applied remotely:
+
+- `0001_initial_schema.sql`
+- `0002_project_media.sql`
+- `0003_authentication.sql`
+- `0004_audit_events.sql`
 
 ## Scripts
 
 Run from `workers/api/`:
 
-- `npm run dev` — Start local Wrangler dev server (`wrangler dev --local`).
-- `npm run test` — Run Vitest suite inside `workerd` via `@cloudflare/vitest-plugin`.
+- `npm run dev` — Start the local Wrangler development server.
+- `npm run test` — Run Vitest tests using `@cloudflare/vitest-plugin`.
 - `npm run test:watch` — Run Vitest in watch mode.
-- `npm run lint` — Run strict ESLint (`typescript-eslint`).
-- `npm run typecheck` — Run strict TypeScript type checking (`tsc --noEmit`).
-- `npm run db:migrate:local` — Apply pending D1 SQL migrations locally.
+- `npm run lint` — Run ESLint.
+- `npm run typecheck` — Run strict TypeScript type checking.
+- `npm run db:migrate:local` — Apply pending D1 migrations locally.
 - `npm run db:migrate:list:local` — List pending local D1 migrations.
-- `npm run build` — Validate and bundle with `wrangler deploy --dry-run --outdir dist`.
-- `npm run validate` — Run lint, typecheck, test, and dry-run build.
+- `npm run build` — Validate and bundle using Wrangler dry-run; does not deploy.
+- `npm run validate` — Run lint, typecheck, tests, and dry-run build.
 
 ## Endpoints
 
 - `GET /api/v1/health` — Returns API status, environment, API version, and UTC timestamp.
-- `GET /api/v1/health/database` — Runs a lightweight D1 query (`SELECT 1 AS ok`) and returns safe connectivity status (`503` without internal error details on failure).
+- `GET /api/v1/health/database` — Executes a lightweight D1 query (`SELECT 1 AS ok`) and returns safe connectivity status. Returns `503` without exposing internal error details when the database query fails.
+
+## Local Configuration
+
+- Copy `.dev.vars.example` to `.dev.vars` for local environment overrides.
+- `.dev.vars` is gitignored and must never be committed.
+- Never put secrets in `wrangler.jsonc`.
+- The default development configuration uses the development D1 and R2 bindings.
+- Production configuration is not ready for deployment. Do not deploy using the production environment until its resources and secrets have been configured and reviewed.
 
 ## Windows Note (`MAX_PATH`)
 
-If the repository lives in a deeply nested directory on Windows, local D1 SQLite WAL file paths under `.wrangler/state/v3/d1/miniflare-D1DatabaseObject/` can exceed the 260-character `MAX_PATH` limit and cause local D1 queries to fail with `internal error`. Pass a short persistence path when running local Wrangler commands:
+If the repository is in a deeply nested Windows directory, local D1 SQLite WAL paths under `.wrangler/state/v3/d1/miniflare-D1DatabaseObject/` may exceed the 260-character `MAX_PATH` limit.
+
+Use a shorter persistence path:
 
 ```powershell
 npx wrangler d1 migrations apply kwanele-portfolio-db-dev --local --persist-to C:\Temp\kwanele-d1-local
 npx wrangler dev --local --persist-to C:\Temp\kwanele-d1-local
 ```
 
-## Notes
+## Project Constraints
 
-- No secrets belong in `wrangler.jsonc`. Copy `.dev.vars.example` to `.dev.vars` (gitignored) for local overrides only.
-- Placeholder `database_id` values (`00000000-0000-0000-0000-000000000000`) are for local development and dry-run validation only.
-- The 7-image and 2-video per-project limits are intentionally exported as application constants (`MAX_PROJECT_IMAGES`, `MAX_PROJECT_VIDEOS` in `src/config/constants.ts`) and will be enforced in application logic.
+- Each project supports a maximum of 7 images and 2 videos. These limits are exported as `MAX_PROJECT_IMAGES` and `MAX_PROJECT_VIDEOS` in `src/config/constants.ts` and must be enforced by application logic.
+- Authentication and protected admin operations are not yet implemented.
+- Production infrastructure and deployment are not yet configured.
+- The existing GitHub Pages frontend deployment remains independent of the Worker backend.
