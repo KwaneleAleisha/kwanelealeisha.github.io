@@ -187,13 +187,18 @@ export async function completeGitHubAuthorization(
   state: string,
   code: string,
   fetchImpl: FetchFunction = fetch,
+  callbackError: string | null = null,
 ): Promise<GitHubCallbackResult> {
-  if (state.length === 0 || code.length === 0) {
+  if (state.length === 0) {
     throw HttpError.badRequest('Invalid GitHub authentication callback.');
   }
 
   const stateConsumed = await consumeOAuthState(env, state);
   if (!stateConsumed) {
+    throw authenticationFailure();
+  }
+
+  if (callbackError !== null || code.length === 0) {
     throw authenticationFailure();
   }
 

@@ -58,18 +58,24 @@ export function parseEnvironment(value: string | undefined): AppEnvironment {
     case 'test':
       return 'test';
     case 'development':
-    default:
       return 'development';
+    default:
+      throw new Error(
+        'ENVIRONMENT must be one of: development, test, production.',
+      );
   }
 }
 
 export function parseAllowedOrigins(env: Env): readonly string[] {
   const environment = parseEnvironment(env.ENVIRONMENT);
 
-  const candidates = [
-    env.FRONTEND_ORIGIN,
-    ...(env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(',') : []),
-  ];
+  const candidates =
+    environment === 'production'
+      ? [env.FRONTEND_ORIGIN]
+      : [
+          env.FRONTEND_ORIGIN,
+          ...(env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(',') : []),
+        ];
 
   const uniqueOrigins = new Set<string>();
 
@@ -79,6 +85,12 @@ export function parseAllowedOrigins(env: Env): readonly string[] {
     if (normalized !== null) {
       uniqueOrigins.add(normalized);
     }
+  }
+
+  if (environment === 'production' && uniqueOrigins.size !== 1) {
+    throw new Error(
+      'FRONTEND_ORIGIN must be an exact HTTPS origin in production.',
+    );
   }
 
   return [...uniqueOrigins];

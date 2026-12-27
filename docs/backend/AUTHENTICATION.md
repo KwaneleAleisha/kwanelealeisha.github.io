@@ -1,6 +1,6 @@
 # Authentication and Session Design
 
-**Status:** Partially implemented. GitHub OAuth authorization, callback validation, administrator allowlist checks, single-use login-ticket issuance, and secure login-ticket exchange with session-cookie issuance are implemented. CSRF enforcement, logout, session validation, and CHIPS compatibility verification remain pending. The cross-site session implementation must pass a browser proof of concept before production adoption.
+**Status:** Partially implemented. GitHub OAuth authorization, callback validation, administrator allowlist checks, single-use login-ticket issuance, secure login-ticket exchange, session-cookie issuance, session validation, reusable CSRF enforcement middleware, and secure logout/session revocation are implemented. CHIPS compatibility verification remains pending. The cross-site session implementation must pass a browser proof of concept before production adoption.
 
 ## 1. Identity provider
 
@@ -104,6 +104,9 @@ Current flow and pending stages:
 11. Authorized accounts receive a short-lived, single-use login ticket whose hash is stored in D1 (`login_tickets`). **Implemented.**
 12. The frontend exchanges the ticket atomically through `POST /api/v1/auth/session/exchange`, consuming the ticket on first use. The endpoint returns a session-bound CSRF token and never returns the raw session identifier. **Implemented.**
 13. Worker issues a secure, partitioned HttpOnly session cookie with `Secure`, `SameSite=None`, `Partitioned`, `Path=/api/v1`, and a 30-minute lifetime. **Implemented; browser compatibility remains unverified.**
+14. The frontend validates the active session through `GET /api/v1/auth/session`; the Worker verifies the hashed cookie identifier, expiry, revocation state, and current numeric administrator allowlist. **Implemented.**
+15. Authenticated state-changing admin routes use reusable CSRF middleware to verify the active session, exact allowed origin, and the session-bound `X-CSRF-Token`. **Implemented; no admin mutation routes exist yet.**
+16. The frontend calls `POST /api/v1/auth/logout`; the Worker applies CSRF enforcement, revokes the session by hash, and clears the authentication cookie. **Implemented.**
 
 Do not request repository access or any additional OAuth scopes unless a future feature explicitly requires them.
 
@@ -122,6 +125,8 @@ Do not request repository access or any additional OAuth scopes unless a future 
 - Provide a process for revoking all sessions belonging to a compromised account.
 
 ## 6. CSRF protection
+
+The reusable CSRF middleware protects authenticated `POST`, `PUT`, `PATCH`, and `DELETE` routes. It resolves the active session from the approved cookie, rejects missing or disallowed origins, validates the 43-character URL-safe `X-CSRF-Token`, hashes it with SHA-256, and compares it with the stored hash using a fixed-length constant-time comparison. Public `GET` routes are not wrapped by this middleware. The login-ticket exchange is intentionally excluded because it bootstraps the session before an authenticated cookie exists.
 
 All cookie-authenticated mutations must:
 
@@ -145,17 +150,17 @@ The Worker must:
 
 ## 8. Session validation endpoint
 
-`GET /api/v1/auth/session` *(planned — not yet implemented)*
+`GET /api/v1/auth/session`
 
-Returns the current authenticated administrator identity (numeric GitHub user ID and login metadata), session status, and the session-bound CSRF token.
+Returns the current authenticated administrator identity (numeric GitHub user ID and login metadata) and session expiry. It does not return the raw session identifier, session hash, or CSRF token.
 
 It must return HTTP `401` when unauthenticated and must never expose raw session tokens or OAuth credentials.
 
-## 9. Logout
+## 9. Logout and session revocation
 
-`POST /api/v1/auth/logout` *(planned — not yet implemented)*
+`POST /api/v1/auth/logout`
 
-The Worker must revoke the current server-side session (`revoked_at`) and expire the corresponding cookie.
+The Worker requires an active session and valid CSRF proof, updates `admin_sessions.revoked_at` using the stored session hash, and returns success only when D1 reports that one active session was revoked. It clears the same `__Secure-kwanele_admin_session` cookie using `Max-Age=0`, an expired date, `Path=/api/v1`, `Secure`, `HttpOnly`, `SameSite=None`, and `Partitioned`.
 
 Logout must be protected against CSRF using exact `Origin` validation and the session-bound `X-CSRF-Token` header.
 
@@ -181,5 +186,5 @@ Production authentication is blocked until:
 
 ## 12. Current implementation status
 
-- **Implemented:** D1 schema tables for `admin_sessions`, `oauth_states`, `login_tickets`, and `admin_audit_events` (`0003_authentication.sql`, `0004_audit_events.sql`); exact-origin CORS and preflight middleware (`workers/api/src/middleware/cors.ts`); `X-CSRF-Token` header constant (`workers/api/src/config/constants.ts`); `GET /api/v1/auth/github`; `GET /api/v1/auth/github/callback`; `POST /api/v1/auth/session/exchange`; cryptographic OAuth state generation, hashing, expiry, atomic one-time consumption, and cleanup; server-side GitHub code exchange and identity lookup; numeric GitHub administrator allowlist enforcement; short-lived hashed login-ticket issuance; hashed session and CSRF-token storage; secure partitioned session-cookie issuance with a documented 30-minute lifetime.
-- **Not yet implemented:** `GET /api/v1/auth/session`, `POST /api/v1/auth/logout`, authentication/CSRF enforcement middleware, session revocation behavior, and the CHIPS browser proof of concept.
+- **Implemented:** D1 schema tables for `admin_sessions`, `oauth_states`, `login_tickets`, and `admin_audit_events` (`0003_authentication.sql`, `0004_audit_events.sql`); exact-origin CORS and preflight middleware (`workers/api/src/middleware/cors.ts`); reusable CSRF enforcement middleware for authenticated state-changing routes; `X-CSRF-Token` header constant (`workers/api/src/config/constants.ts`); `GET /api/v1/auth/github`; `GET /api/v1/auth/github/callback`; `POST /api/v1/auth/session/exchange`; `GET /api/v1/auth/session`; `POST /api/v1/auth/logout`; cryptographic OAuth state generation, hashing, expiry, atomic one-time consumption, and cleanup; server-side GitHub code exchange and identity lookup; numeric GitHub administrator allowlist enforcement; short-lived hashed login-ticket issuance; hashed session and CSRF-token storage; secure partitioned session-cookie issuance with a documented 30-minute lifetime; active-session validation using the hashed cookie identifier, expiry, revocation, and current administrator allowlist; CSRF-protected session revocation and cookie clearing.
+- **Not yet implemented:** admin CRUD routes and the CHIPS browser proof of concept.

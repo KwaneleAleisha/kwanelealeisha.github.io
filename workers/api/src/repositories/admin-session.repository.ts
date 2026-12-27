@@ -21,3 +21,39 @@ export async function insertAdminSession(
     )
     .run();
 }
+
+export async function findActiveAdminSession(
+  db: D1Database,
+  sessionHash: string,
+  now: string,
+): Promise<AdminSessionRow | null> {
+  return db
+    .prepare(
+      `SELECT id, github_user_id, github_login, csrf_token_hash,
+              created_at, expires_at, revoked_at
+       FROM admin_sessions
+       WHERE id = ?
+         AND revoked_at IS NULL
+         AND expires_at > ?
+       LIMIT 1`,
+    )
+    .bind(sessionHash, now)
+    .first<AdminSessionRow>();
+}
+
+export async function revokeAdminSession(
+  db: D1Database,
+  sessionHash: string,
+  revokedAt: string,
+): Promise<boolean> {
+  const result = await db
+    .prepare(
+      `UPDATE admin_sessions
+       SET revoked_at = ?
+       WHERE id = ?
+         AND revoked_at IS NULL`,
+    )
+    .bind(revokedAt, sessionHash)
+    .run();
+  return result.meta.changes === 1;
+}

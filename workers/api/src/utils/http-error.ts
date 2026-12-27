@@ -56,6 +56,16 @@ export class HttpError extends Error {
     });
   }
 
+  public static unauthorized(
+    message = 'Authentication is required.',
+  ): HttpError {
+    return new HttpError({
+      status: 401,
+      code: 'UNAUTHORIZED',
+      message,
+    });
+  }
+
   public static notFound(
     message = 'The requested resource was not found.',
   ): HttpError {

@@ -184,6 +184,65 @@ describe('GitHub OAuth routes', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it('consumes a valid state on an access_denied callback without exchanging a code', async () => {
+    const state = await createCallbackState();
+    const fetchMock = vi.fn<FetchFunction>();
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await fetchWorker(
+      `https://api.example.test/api/v1/auth/github/callback?state=${encodeURIComponent(state)}&error=access_denied`,
+      authEnv,
+    );
+
+    expect(response.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+    const stored = await env.DB
+      .prepare('SELECT used_at FROM oauth_states')
+      .first<{ used_at: string | null }>();
+    expect(stored?.used_at).toBeTruthy();
+  });
+
+  it.each(['missing', 'empty'])(
+    'consumes a valid state when the authorization code is %s',
+    async (codeState) => {
+      const state = await createCallbackState();
+      const fetchMock = vi.fn<FetchFunction>();
+      vi.stubGlobal('fetch', fetchMock);
+      const codeQuery = codeState === 'missing' ? '' : '&code=';
+
+      const response = await fetchWorker(
+        `https://api.example.test/api/v1/auth/github/callback?state=${encodeURIComponent(state)}${codeQuery}`,
+        authEnv,
+      );
+
+      expect(response.status).toBe(403);
+      expect(fetchMock).not.toHaveBeenCalled();
+      const stored = await env.DB
+        .prepare('SELECT used_at FROM oauth_states')
+        .first<{ used_at: string | null }>();
+      expect(stored?.used_at).toBeTruthy();
+    },
+  );
+
+  it('rejects a replay after the state was consumed by an error callback', async () => {
+    const state = await createCallbackState();
+    const fetchMock = vi.fn<FetchFunction>();
+    mockGitHubSuccess(fetchMock, 202992844);
+    vi.stubGlobal('fetch', fetchMock);
+    const errorResponse = await fetchWorker(
+      `https://api.example.test/api/v1/auth/github/callback?state=${encodeURIComponent(state)}&error=access_denied`,
+      authEnv,
+    );
+    const replayResponse = await fetchWorker(
+      `https://api.example.test/api/v1/auth/github/callback?state=${encodeURIComponent(state)}&code=authorization-code`,
+      authEnv,
+    );
+
+    expect(errorResponse.status).toBe(403);
+    expect(replayResponse.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it('rejects a replayed state before contacting GitHub again', async () => {
     const fetchMock = vi.fn<FetchFunction>();
     mockGitHubSuccess(fetchMock, 202992844);

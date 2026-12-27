@@ -27,3 +27,21 @@ export async function sha256Hex(value: string): Promise<string> {
     .map((byte) => byte.toString(HEX_RADIX).padStart(2, '0'))
     .join('');
 }
+
+export function constantTimeEqualHex(left: string, right: string): boolean {
+  if (
+    left.length !== 64 ||
+    right.length !== 64 ||
+    !/^[0-9a-f]+$/.test(left) ||
+    !/^[0-9a-f]+$/.test(right)
+  ) {
+    return false;
+  }
+
+  let difference = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    difference |= left.charCodeAt(index) ^ right.charCodeAt(index);
+  }
+
+  return difference === 0;
+}

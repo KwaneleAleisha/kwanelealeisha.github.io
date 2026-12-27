@@ -5,14 +5,19 @@ import {
   SESSION_COOKIE_NAME,
   SESSION_LIFETIME_SECONDS,
 } from '../config/constants';
-import { insertAdminSession } from '../repositories/admin-session.repository';
+import {
+  findActiveAdminSession,
+  insertAdminSession,
+  revokeAdminSession,
+} from '../repositories/admin-session.repository';
 import { consumeLoginTicket } from './login-ticket.service';
-import type { LoginTicketRow } from '../types/database';
+import type { AdminSessionRow, LoginTicketRow } from '../types/database';
 import type { Env } from '../types/env';
 import { generateSecureToken, sha256Hex } from '../utils/crypto';
 
 const SESSION_TOKEN_BYTES = 32;
 const SESSION_LIFETIME_MS = SESSION_LIFETIME_SECONDS * 1000;
+const SESSION_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
 export interface SessionExchangeResult {
   readonly csrfToken: string;
@@ -20,10 +25,29 @@ export interface SessionExchangeResult {
   readonly expiresAt: string;
 }
 
+export interface ValidatedSession {
+  readonly githubUserId: string;
+  readonly githubLogin: string;
+  readonly expiresAt: string;
+}
+
 function buildSessionCookie(sessionToken: string): string {
   return [
     `${SESSION_COOKIE_NAME}=${sessionToken}`,
     `Max-Age=${String(SESSION_LIFETIME_SECONDS)}`,
+    'Path=/api/v1',
+    'HttpOnly',
+    'Secure',
+    'SameSite=None',
+    'Partitioned',
+  ].join('; ');
+}
+
+export function buildClearedSessionCookie(): string {
+  return [
+    `${SESSION_COOKIE_NAME}=`,
+    'Max-Age=0',
+    'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
     'Path=/api/v1',
     'HttpOnly',
     'Secure',
@@ -77,4 +101,81 @@ export async function exchangeLoginTicket(
   }
 
   return createSession(env, ticket, currentTime);
+}
+
+function parseSessionCookie(cookieHeader: string | null): string | null {
+  if (cookieHeader === null || cookieHeader.length === 0) {
+    return null;
+  }
+
+  const cookieName = `${SESSION_COOKIE_NAME}=`;
+  const matches = cookieHeader
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith(cookieName));
+
+  if (matches.length !== 1) {
+    return null;
+  }
+
+  const value = matches[0]?.slice(cookieName.length);
+  return value !== undefined && SESSION_TOKEN_PATTERN.test(value)
+    ? value
+    : null;
+}
+
+export async function validateSession(
+  env: Env,
+  cookieHeader: string | null,
+  currentTime = new Date(),
+): Promise<ValidatedSession | null> {
+  const session = await resolveActiveAdminSession(env, cookieHeader, currentTime);
+  if (session === null) {
+    return null;
+  }
+
+  return {
+    githubUserId: session.github_user_id,
+    githubLogin: session.github_login,
+    expiresAt: session.expires_at,
+  };
+}
+
+export async function resolveActiveAdminSession(
+  env: Env,
+  cookieHeader: string | null,
+  currentTime = new Date(),
+): Promise<AdminSessionRow | null> {
+  const sessionToken = parseSessionCookie(cookieHeader);
+  if (sessionToken === null) {
+    return null;
+  }
+
+  const { adminGithubUserIds } = getAuthConfig(env);
+  const session = await findActiveAdminSession(
+    env.DB,
+    await sha256Hex(sessionToken),
+    currentTime.toISOString(),
+  );
+
+  if (
+    session === null ||
+    !adminGithubUserIds.includes(session.github_user_id)
+  ) {
+    return null;
+  }
+
+  return session;
+}
+
+export async function revokeSession(
+  env: Env,
+  session: AdminSessionRow,
+  currentTime = new Date(),
+): Promise<boolean> {
+  return revokeAdminSession(
+    env.DB,
+    session.id,
+    currentTime.toISOString(),
+  );
 }

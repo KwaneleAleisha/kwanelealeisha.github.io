@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import type { Env } from '../src/types/env';
 import {
     getAuthConfig,
+    getRuntimeConfig,
+    parseAllowedOrigins,
     parseAdminGithubUserIds,
 } from '../src/config/env';
 
@@ -143,6 +145,51 @@ describe('Authentication environment configuration', () => {
 
             expect(() => getAuthConfig(testEnv)).toThrow(
                 'ADMIN_GITHUB_USER_IDS is required.',
+            );
+        });
+    });
+
+    describe('production environment and origins', () => {
+        const productionEnv: Env = {
+            DB: env.DB,
+            ENVIRONMENT: 'production',
+            API_VERSION: 'v1',
+            FRONTEND_ORIGIN: 'https://kwanelealeisha.github.io',
+            ALLOWED_ORIGINS: 'https://untrusted.example',
+        };
+
+        it('allows only the validated production frontend origin', () => {
+            expect(parseAllowedOrigins(productionEnv)).toEqual([
+                'https://kwanelealeisha.github.io',
+            ]);
+        });
+
+        it('rejects an invalid production frontend origin', () => {
+            expect(() =>
+                parseAllowedOrigins({
+                    ...productionEnv,
+                    FRONTEND_ORIGIN: 'http://kwanelealeisha.github.io',
+                }),
+            ).toThrow(
+                'FRONTEND_ORIGIN must be an exact HTTPS origin in production.',
+            );
+        });
+
+        it('fails closed when ENVIRONMENT is missing', () => {
+            const { ENVIRONMENT: _environment, ...missingEnvironment } = productionEnv;
+            expect(() => getRuntimeConfig(missingEnvironment as Env)).toThrow(
+                'ENVIRONMENT must be one of: development, test, production.',
+            );
+        });
+
+        it('fails closed when ENVIRONMENT is invalid', () => {
+            expect(() =>
+                getRuntimeConfig({
+                    ...productionEnv,
+                    ENVIRONMENT: 'staging',
+                }),
+            ).toThrow(
+                'ENVIRONMENT must be one of: development, test, production.',
             );
         });
     });

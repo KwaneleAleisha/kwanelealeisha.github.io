@@ -4,8 +4,9 @@ import {
   SESSION_COOKIE_NAME,
   SESSION_LIFETIME_SECONDS,
 } from '../src/config/constants';
+import { insertAdminSession } from '../src/repositories/admin-session.repository';
 import { createLoginTicket } from '../src/services/login-ticket.service';
-import { sha256Hex } from '../src/utils/crypto';
+import { generateSecureToken, sha256Hex } from '../src/utils/crypto';
 import type { Env } from '../src/types/env';
 import type { ApiErrorResponse, ApiSuccessResponse } from '../src/types/api';
 import { fetchWorker } from './helpers/worker';
@@ -44,6 +45,42 @@ async function exchangeTicket(
       body: JSON.stringify({ ticket }),
     }),
     overrideEnv,
+  );
+}
+
+async function createStoredSession(
+  githubUserId = '202992844',
+  githubLogin = 'approved-admin',
+  expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+  revokedAt: string | null = null,
+): Promise<{ readonly sessionToken: string; readonly csrfToken: string }> {
+  const sessionToken = generateSecureToken(32);
+  const csrfToken = generateSecureToken(32);
+  await insertAdminSession(env.DB, {
+    id: await sha256Hex(sessionToken),
+    github_user_id: githubUserId,
+    github_login: githubLogin,
+    csrf_token_hash: await sha256Hex(csrfToken),
+    created_at: new Date('2026-12-27T10:00:00.000Z').toISOString(),
+    expires_at: expiresAt,
+    revoked_at: revokedAt,
+  });
+  return { sessionToken, csrfToken };
+}
+
+async function validateSessionRequest(cookie?: string): Promise<Response> {
+  const headers = new Headers({
+    Origin: 'https://kwanelealeisha.github.io',
+  });
+  if (cookie !== undefined) {
+    headers.set('Cookie', cookie);
+  }
+
+  return fetchWorker(
+    new Request('https://api.example.test/api/v1/auth/session', {
+      headers,
+    }),
+    authEnv,
   );
 }
 
@@ -187,5 +224,120 @@ describe('session exchange', () => {
     expect(response.status).toBe(500);
     expect(body.error.message).toBe('An unexpected error occurred.');
     expect(JSON.stringify(body)).not.toContain('SESSION_DATABASE_SECRET');
+  });
+});
+
+describe('session validation', () => {
+  it('returns the verified administrator identity for a valid session', async () => {
+    const { sessionToken, csrfToken } = await createStoredSession(
+      '110722193',
+      'second-admin',
+    );
+    const response = await validateSessionRequest(
+      `${SESSION_COOKIE_NAME}=${sessionToken}`,
+    );
+    const body = await response.json<ApiSuccessResponse<{
+      githubUserId: string;
+      githubLogin: string;
+      expiresAt: string;
+    }>>();
+
+    expect(response.status).toBe(200);
+    expect(body.data).toMatchObject({
+      githubUserId: '110722193',
+      githubLogin: 'second-admin',
+    });
+    expect(Object.keys(body.data).sort()).toEqual([
+      'expiresAt',
+      'githubLogin',
+      'githubUserId',
+    ]);
+    expect(JSON.stringify(body)).not.toContain(sessionToken);
+    expect(JSON.stringify(body)).not.toContain(csrfToken);
+    expect(JSON.stringify(body)).not.toContain(
+      await sha256Hex(sessionToken),
+    );
+  });
+
+  it('rejects a missing or malformed session cookie', async () => {
+    const missing = await validateSessionRequest();
+    const malformed = await validateSessionRequest(
+      `${SESSION_COOKIE_NAME}=not-a-session`,
+    );
+
+    expect(missing.status).toBe(401);
+    expect(malformed.status).toBe(401);
+  });
+
+  it('rejects unknown, expired, and revoked sessions', async () => {
+    const unknown = await validateSessionRequest(
+      `${SESSION_COOKIE_NAME}=${generateSecureToken(32)}`,
+    );
+    const expiredSession = await createStoredSession(
+      '202992844',
+      'approved-admin',
+      '2020-01-01T00:00:00.000Z',
+    );
+    const expired = await validateSessionRequest(
+      `${SESSION_COOKIE_NAME}=${expiredSession.sessionToken}`,
+    );
+    const revokedSession = await createStoredSession(
+      '202992844',
+      'approved-admin',
+      new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+      '2026-12-27T10:05:00.000Z',
+    );
+    const revoked = await validateSessionRequest(
+      `${SESSION_COOKIE_NAME}=${revokedSession.sessionToken}`,
+    );
+
+    expect(unknown.status).toBe(401);
+    expect(expired.status).toBe(401);
+    expect(revoked.status).toBe(401);
+  });
+
+  it('does not extend the session lifetime during validation', async () => {
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    const { sessionToken } = await createStoredSession(
+      '202992844',
+      'approved-admin',
+      expiresAt,
+    );
+
+    const response = await validateSessionRequest(
+      `${SESSION_COOKIE_NAME}=${sessionToken}`,
+    );
+    const session = await env.DB
+      .prepare('SELECT expires_at FROM admin_sessions WHERE id = ?')
+      .bind(await sha256Hex(sessionToken))
+      .first<{ expires_at: string }>();
+
+    expect(response.status).toBe(200);
+    expect(session?.expires_at).toBe(expiresAt);
+  });
+
+  it('returns a safe error when the session database fails', async () => {
+    const sessionToken = generateSecureToken(32);
+    const failingEnv: Env = {
+      ...authEnv,
+      DB: {
+        prepare: () => {
+          throw new Error('SESSION_VALIDATION_SECRET');
+        },
+      } as unknown as D1Database,
+    };
+    const response = await fetchWorker(
+      new Request('https://api.example.test/api/v1/auth/session', {
+        headers: {
+          Cookie: `${SESSION_COOKIE_NAME}=${sessionToken}`,
+        },
+      }),
+      failingEnv,
+    );
+    const body = await response.json<ApiErrorResponse>();
+
+    expect(response.status).toBe(500);
+    expect(body.error.message).toBe('An unexpected error occurred.');
+    expect(JSON.stringify(body)).not.toContain('SESSION_VALIDATION_SECRET');
   });
 });

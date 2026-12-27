@@ -5,7 +5,15 @@ import {
   completeGitHubAuthorization,
   startGitHubAuthorization,
 } from '../services/github-auth.service';
-import { exchangeLoginTicket } from '../services/session.service';
+import {
+  enforceCsrfProtection,
+} from '../middleware/csrf';
+import {
+  buildClearedSessionCookie,
+  exchangeLoginTicket,
+  revokeSession,
+  validateSession,
+} from '../services/session.service';
 import type { RequestContext } from '../types/api';
 import { HttpError } from '../utils/http-error';
 import { applySecurityHeaders, jsonSuccess } from '../utils/response';
@@ -31,9 +39,10 @@ async function handleGitHubCallback(
   context: RequestContext,
 ): Promise<Response> {
   const state = context.url.searchParams.get('state');
-  const code = context.url.searchParams.get('code');
+  const code = context.url.searchParams.get('code') ?? '';
+  const callbackError = context.url.searchParams.get('error');
 
-  if (state === null || code === null) {
+  if (state === null) {
     throw HttpError.badRequest('Invalid GitHub authentication callback.');
   }
 
@@ -41,6 +50,8 @@ async function handleGitHubCallback(
     context.env,
     state,
     code,
+    fetch,
+    callbackError,
   );
   return redirectResponse(
     buildFrontendLoginTicketRedirect(context.env, result.loginTicket),
@@ -98,6 +109,42 @@ async function handleSessionExchange(
   );
 }
 
+async function handleSessionValidation(
+  context: RequestContext,
+): Promise<Response> {
+  const session = await validateSession(
+    context.env,
+    context.request.headers.get('Cookie'),
+  );
+  if (session === null) {
+    throw HttpError.unauthorized();
+  }
+
+  return jsonSuccess(session, { requestId: context.requestId });
+}
+
+async function handleLogout(
+  context: RequestContext,
+): Promise<Response> {
+  const session = await enforceCsrfProtection(context);
+  if (session === null) {
+    throw HttpError.unauthorized();
+  }
+
+  const revoked = await revokeSession(context.env, session);
+  if (!revoked) {
+    throw HttpError.unauthorized();
+  }
+
+  return jsonSuccess(
+    { loggedOut: true },
+    {
+      requestId: context.requestId,
+      headers: { 'Set-Cookie': buildClearedSessionCookie() },
+    },
+  );
+}
+
 export function registerAuthRoutes(router: Router): void {
   router.get(`${API_BASE_PATH}/auth/github`, handleGitHubAuthorization);
   router.get(
@@ -108,4 +155,9 @@ export function registerAuthRoutes(router: Router): void {
     `${API_BASE_PATH}/auth/session/exchange`,
     handleSessionExchange,
   );
+  router.get(
+    `${API_BASE_PATH}/auth/session`,
+    handleSessionValidation,
+  );
+  router.post(`${API_BASE_PATH}/auth/logout`, handleLogout);
 }
