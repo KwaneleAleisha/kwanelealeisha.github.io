@@ -1,0 +1,149 @@
+
+import { env } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+import type { Env } from '../src/types/env';
+import {
+    getAuthConfig,
+    parseAdminGithubUserIds,
+} from '../src/config/env';
+
+describe('Authentication environment configuration', () => {
+    describe('parseAdminGithubUserIds', () => {
+        it('parses valid numeric GitHub user IDs', () => {
+            expect(
+                parseAdminGithubUserIds('202992844,110722193'),
+            ).toEqual(['202992844', '110722193']);
+        });
+
+        it('trims whitespace around administrator IDs', () => {
+            expect(
+                parseAdminGithubUserIds(' 202992844, 110722193 '),
+            ).toEqual(['202992844', '110722193']);
+        });
+
+        it('removes duplicate administrator IDs', () => {
+            expect(
+                parseAdminGithubUserIds(
+                    '202992844,110722193,202992844',
+                ),
+            ).toEqual(['202992844', '110722193']);
+        });
+
+        it('rejects missing administrator IDs', () => {
+            expect(() => parseAdminGithubUserIds(undefined)).toThrow(
+                'ADMIN_GITHUB_USER_IDS is required.',
+            );
+        });
+
+        it('rejects an empty administrator allowlist', () => {
+            expect(() => parseAdminGithubUserIds('   ')).toThrow(
+                'ADMIN_GITHUB_USER_IDS is required.',
+            );
+        });
+
+        it('rejects non-numeric administrator IDs', () => {
+            expect(() =>
+                parseAdminGithubUserIds('202992844,KatisoNtseare'),
+            ).toThrow(
+                'ADMIN_GITHUB_USER_IDS must contain valid positive numeric GitHub user IDs.',
+            );
+        });
+
+        it('rejects zero and negative administrator IDs', () => {
+            expect(() =>
+                parseAdminGithubUserIds('0,-110722193'),
+            ).toThrow(
+                'ADMIN_GITHUB_USER_IDS must contain valid positive numeric GitHub user IDs.',
+            );
+        });
+
+        it('rejects empty entries in the administrator allowlist', () => {
+            expect(() =>
+                parseAdminGithubUserIds('202992844,,110722193'),
+            ).toThrow(
+                'ADMIN_GITHUB_USER_IDS must contain valid positive numeric GitHub user IDs.',
+            );
+        });
+    });
+
+    describe('getAuthConfig', () => {
+        const validEnv: Env = {
+            DB: env.DB,
+            ENVIRONMENT: 'development',
+            API_VERSION: 'v1',
+            FRONTEND_ORIGIN: 'http://localhost:5173',
+            ALLOWED_ORIGINS: 'http://127.0.0.1:5173',
+            GITHUB_CLIENT_ID: 'test-client-id',
+            GITHUB_CLIENT_SECRET: 'test-client-secret',
+            SESSION_SECRET: 'a'.repeat(64),
+            ADMIN_GITHUB_USER_IDS: '202992844,110722193',
+        };
+
+        it('returns valid authentication configuration', () => {
+            expect(getAuthConfig(validEnv)).toEqual({
+                githubClientId: 'test-client-id',
+                githubClientSecret: 'test-client-secret',
+                sessionSecret: 'a'.repeat(64),
+                adminGithubUserIds: ['202992844', '110722193'],
+            });
+        });
+
+        it('trims whitespace from authentication secrets and client ID', () => {
+            const testEnv: Env = {
+                ...validEnv,
+                GITHUB_CLIENT_ID: ' test-client-id ',
+                GITHUB_CLIENT_SECRET: ' test-client-secret ',
+                SESSION_SECRET: ` ${'a'.repeat(64)} `,
+            };
+
+            expect(getAuthConfig(testEnv)).toMatchObject({
+                githubClientId: 'test-client-id',
+                githubClientSecret: 'test-client-secret',
+                sessionSecret: 'a'.repeat(64),
+            });
+        });
+
+        it('rejects a missing GitHub Client ID', () => {
+            const { GITHUB_CLIENT_ID: _omitted, ...testEnv } = validEnv;
+
+            expect(() => getAuthConfig(testEnv)).toThrow(
+                'GITHUB_CLIENT_ID is required.',
+            );
+        });
+
+        it('rejects a missing GitHub Client Secret', () => {
+            const { GITHUB_CLIENT_SECRET: _omitted, ...testEnv } = validEnv;
+
+            expect(() => getAuthConfig(testEnv)).toThrow(
+                'GITHUB_CLIENT_SECRET is required.',
+            );
+        });
+
+        it('rejects a missing session secret', () => {
+            const { SESSION_SECRET: _omitted, ...testEnv } = validEnv;
+
+            expect(() => getAuthConfig(testEnv)).toThrow(
+                'SESSION_SECRET must contain at least 32 characters.',
+            );
+        });
+
+        it('rejects a session secret shorter than 32 characters', () => {
+            const testEnv: Env = {
+                ...validEnv,
+                SESSION_SECRET: 'short-secret',
+            };
+
+            expect(() => getAuthConfig(testEnv)).toThrow(
+                'SESSION_SECRET must contain at least 32 characters.',
+            );
+        });
+
+        it('rejects missing administrator IDs', () => {
+            const { ADMIN_GITHUB_USER_IDS: _omitted, ...testEnv } = validEnv;
+
+            expect(() => getAuthConfig(testEnv)).toThrow(
+                'ADMIN_GITHUB_USER_IDS is required.',
+            );
+        });
+    });
+});

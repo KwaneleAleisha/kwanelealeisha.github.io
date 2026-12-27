@@ -1,3 +1,4 @@
+
 import { DEFAULT_API_VERSION } from './constants';
 import type { AppEnvironment, Env } from '../types/env';
 
@@ -5,6 +6,13 @@ export interface RuntimeConfig {
   readonly environment: AppEnvironment;
   readonly apiVersion: string;
   readonly allowedOrigins: readonly string[];
+}
+
+export interface AuthConfig {
+  readonly githubClientId: string;
+  readonly githubClientSecret: string;
+  readonly sessionSecret: string;
+  readonly adminGithubUserIds: readonly string[];
 }
 
 function normalizeExactOrigin(
@@ -19,6 +27,7 @@ function normalizeExactOrigin(
   }
 
   let parsed: URL;
+
   try {
     parsed = new URL(trimmed);
   } catch {
@@ -56,14 +65,17 @@ export function parseEnvironment(value: string | undefined): AppEnvironment {
 
 export function parseAllowedOrigins(env: Env): readonly string[] {
   const environment = parseEnvironment(env.ENVIRONMENT);
+
   const candidates = [
     env.FRONTEND_ORIGIN,
     ...(env.ALLOWED_ORIGINS ? env.ALLOWED_ORIGINS.split(',') : []),
   ];
 
   const uniqueOrigins = new Set<string>();
+
   for (const candidate of candidates) {
     const normalized = normalizeExactOrigin(candidate, environment);
+
     if (normalized !== null) {
       uniqueOrigins.add(normalized);
     }
@@ -83,12 +95,78 @@ export function isOriginAllowed(
   return allowedOrigins.includes(origin);
 }
 
+/**
+ * Parses the administrator allowlist.
+ *
+ * GitHub numeric user IDs are kept as strings to avoid
+ * JavaScript number precision issues.
+ */
+export function parseAdminGithubUserIds(
+  value: string | undefined,
+): readonly string[] {
+  if (!value || value.trim().length === 0) {
+    throw new Error('ADMIN_GITHUB_USER_IDS is required.');
+  }
+
+  const userIds = value
+    .split(',')
+    .map((userId) => userId.trim());
+
+  if (
+    userIds.some((userId) => !/^[1-9]\d*$/.test(userId))
+  ) {
+    throw new Error(
+      'ADMIN_GITHUB_USER_IDS must contain valid positive numeric GitHub user IDs.',
+    );
+  }
+
+  return [...new Set(userIds)];
+}
+
+/**
+ * Loads and validates authentication configuration.
+ *
+ * This function should be called by authentication functionality,
+ * not unconditionally during ordinary API startup.
+ */
+export function getAuthConfig(env: Env): AuthConfig {
+  const githubClientId = env.GITHUB_CLIENT_ID?.trim();
+  const githubClientSecret = env.GITHUB_CLIENT_SECRET?.trim();
+  const sessionSecret = env.SESSION_SECRET?.trim();
+
+  if (!githubClientId) {
+    throw new Error('GITHUB_CLIENT_ID is required.');
+  }
+
+  if (!githubClientSecret) {
+    throw new Error('GITHUB_CLIENT_SECRET is required.');
+  }
+
+  if (!sessionSecret || sessionSecret.length < 32) {
+    throw new Error(
+      'SESSION_SECRET must contain at least 32 characters.',
+    );
+  }
+
+  return {
+    githubClientId,
+    githubClientSecret,
+    sessionSecret,
+    adminGithubUserIds: parseAdminGithubUserIds(
+      env.ADMIN_GITHUB_USER_IDS,
+    ),
+  };
+}
+
 export function getRuntimeConfig(env: Env): RuntimeConfig {
   const trimmedVersion = env.API_VERSION.trim();
 
   return {
     environment: parseEnvironment(env.ENVIRONMENT),
-    apiVersion: trimmedVersion.length > 0 ? trimmedVersion : DEFAULT_API_VERSION,
+    apiVersion:
+      trimmedVersion.length > 0
+        ? trimmedVersion
+        : DEFAULT_API_VERSION,
     allowedOrigins: parseAllowedOrigins(env),
   };
 }
