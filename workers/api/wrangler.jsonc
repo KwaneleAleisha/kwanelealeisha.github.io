@@ -1,3 +1,4 @@
+
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "kwanele-portfolio-api",
@@ -7,8 +8,8 @@
   "observability": {
     "enabled": false
   },
-  // Development environment variables.
-  // Never put secrets in this file.
+
+  // Development configuration
   "vars": {
     "ENVIRONMENT": "development",
     "API_VERSION": "v1",
@@ -16,7 +17,8 @@
     "ALLOWED_ORIGINS": "http://127.0.0.1:3000",
     "GITHUB_OAUTH_CALLBACK_URL": "https://kwanele-portfolio-api.kwanele-portfolio.workers.dev/api/v1/auth/github/callback"
   },
-  // Development D1 database.
+
+  // Development D1 database
   "d1_databases": [
     {
       "binding": "DB",
@@ -25,26 +27,45 @@
       "migrations_dir": "migrations"
     }
   ],
-  // Development R2 media bucket.
+
+  // Development R2 bucket
   "r2_buckets": [
     {
       "binding": "MEDIA",
       "bucket_name": "kwanele-portfolio-media-dev"
     }
   ],
-  // Production configuration.
-  // Production resources must be provisioned separately.
+
+  // Production configuration
   "env": {
     "production": {
       "name": "kwanele-portfolio-api-prod",
+
       "vars": {
         "ENVIRONMENT": "production",
         "API_VERSION": "v1",
-        "FRONTEND_ORIGIN": "https://kwanelealeisha.github.io"
+        "FRONTEND_ORIGIN": "https://kwanelealeisha.github.io",
+        "ALLOWED_ORIGINS": "https://kwanelealeisha.github.io",
+        "GITHUB_OAUTH_CALLBACK_URL": "https://kwanele-portfolio-api-prod.kwanele-portfolio.workers.dev/api/v1/auth/github/callback"
       },
-      // Production D1 and R2 bindings are intentionally absent until the
-      // resources are provisioned and their identifiers are reviewed.
-      // Do not deploy this environment while these bindings are absent.
+
+      // Production D1 database
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "kwanele-portfolio-db-prod",
+          "database_id": "a37df6c1-0ba4-453f-b1f5-43ea5b36bee2",
+          "migrations_dir": "migrations"
+        }
+      ],
+
+      // Production R2 bucket
+      "r2_buckets": [
+        {
+          "binding": "MEDIA",
+          "bucket_name": "kwanele-portfolio-media-prod"
+        }
+      ]
     }
   }
 }
