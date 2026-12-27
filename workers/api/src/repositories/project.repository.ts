@@ -2,7 +2,12 @@ import type {
   ProjectImageRow,
   ProjectRow,
   ProjectVideoRow,
+  AdminAuditEventRow,
 } from '../types/database';
+import {
+  prepareAuditEventInsert,
+  prepareConditionalAuditEventInsert,
+} from './audit.repository';
 
 export interface ProjectCursor {
   readonly featured: 0 | 1;
@@ -61,6 +66,24 @@ const PROJECT_VIDEO_SELECT_COLUMNS = `
   display_order,
   created_at
 `;
+
+export interface AdminProjectListParams {
+  readonly limit: number;
+  readonly offset: number;
+  readonly search?: string;
+  readonly status?: 'draft' | 'published';
+  readonly category?: string;
+  readonly featured?: boolean;
+  readonly sort: 'createdAt' | 'displayOrder' | 'title' | 'featured';
+  readonly direction: 'asc' | 'desc';
+}
+
+const ADMIN_SORT_COLUMNS = {
+  createdAt: 'p.created_at',
+  displayOrder: 'p.display_order',
+  title: 'p.title',
+  featured: 'p.featured',
+} as const;
 
 function buildPlaceholders(count: number): string {
   return Array.from({ length: count }, () => '?').join(', ');
@@ -145,6 +168,98 @@ export async function findPublishedProjectBySlug(
   `;
 
   return db.prepare(sql).bind(slug).first<ProjectRow>();
+}
+
+export async function findAdminProjectById(
+  db: D1Database,
+  id: string,
+): Promise<ProjectRow | null> {
+  return db
+    .prepare(`SELECT ${PROJECT_SELECT_COLUMNS} FROM projects p WHERE p.id = ? AND p.deleted_at IS NULL LIMIT 1`)
+    .bind(id)
+    .first<ProjectRow>();
+}
+
+export async function listAdminProjects(
+  db: D1Database,
+  params: AdminProjectListParams,
+): Promise<readonly ProjectRow[]> {
+  const conditions = ['p.deleted_at IS NULL'];
+  const bindings: (string | number)[] = [];
+
+  if (params.search !== undefined) {
+    const pattern = `%${params.search.replaceAll('\\', '\\\\').replaceAll('%', '\\%').replaceAll('_', '\\_')}%`;
+    conditions.push(`(
+      p.title LIKE ? ESCAPE '\\' OR p.summary LIKE ? ESCAPE '\\' OR
+      p.description LIKE ? ESCAPE '\\' OR p.purpose LIKE ? ESCAPE '\\' OR
+      p.significance LIKE ? ESCAPE '\\' OR p.category LIKE ? ESCAPE '\\'
+    )`);
+    bindings.push(pattern, pattern, pattern, pattern, pattern, pattern);
+  }
+  if (params.status !== undefined) {
+    conditions.push('p.status = ?');
+    bindings.push(params.status);
+  }
+  if (params.category !== undefined) {
+    conditions.push('p.category = ?');
+    bindings.push(params.category);
+  }
+  if (params.featured !== undefined) {
+    conditions.push('p.featured = ?');
+    bindings.push(params.featured ? 1 : 0);
+  }
+
+  const column = ADMIN_SORT_COLUMNS[params.sort];
+  const direction = params.direction.toUpperCase();
+  bindings.push(params.limit + 1, params.offset);
+  const result = await db
+    .prepare(`SELECT ${PROJECT_SELECT_COLUMNS} FROM projects p WHERE ${conditions.join(' AND ')} ORDER BY ${column} ${direction}, p.id ASC LIMIT ? OFFSET ?`)
+    .bind(...bindings)
+    .all<ProjectRow>();
+  return result.results;
+}
+
+export async function insertProjectWithAudit(
+  db: D1Database,
+  row: ProjectRow,
+  audit: AdminAuditEventRow,
+): Promise<void> {
+  await db.batch([
+    db.prepare(`INSERT INTO projects
+      (id, title, slug, summary, description, purpose, significance, category,
+       technologies_json, github_url, live_demo_url, status, featured, display_order,
+       created_at, updated_at, published_at, deleted_at, deleted_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(row.id, row.title, row.slug, row.summary, row.description, row.purpose,
+        row.significance, row.category, row.technologies_json, row.github_url,
+        row.live_demo_url, row.status, row.featured, row.display_order,
+        row.created_at, row.updated_at, row.published_at, row.deleted_at, row.deleted_by),
+    prepareAuditEventInsert(db, audit),
+  ]);
+}
+
+export async function updateProjectWithAudit(
+  db: D1Database,
+  id: string,
+  updates: Readonly<Record<string, string | number | null>>,
+  audit: AdminAuditEventRow,
+): Promise<boolean> {
+  const allowedColumns = new Set([
+    'title', 'slug', 'summary', 'description', 'purpose', 'significance',
+    'category', 'technologies_json', 'github_url', 'live_demo_url', 'status',
+    'featured', 'display_order', 'updated_at', 'published_at', 'deleted_at', 'deleted_by',
+  ]);
+  const entries = Object.entries(updates).filter(([column]) => allowedColumns.has(column));
+  const assignments = entries.map(([column]) => `${column} = ?`);
+  if (assignments.length === 0) return false;
+  const bindings = entries.map(([, value]) => value);
+  bindings.push(id);
+  const result = await db.batch([
+    db.prepare(`UPDATE projects SET ${assignments.join(', ')} WHERE id = ? AND deleted_at IS NULL`).bind(...bindings),
+    prepareConditionalAuditEventInsert(db, audit, id, String(updates.updated_at)),
+  ]);
+  const mutation = result[0];
+  return mutation?.meta.changes === 1;
 }
 
 export async function listProjectImagesByProjectIds(

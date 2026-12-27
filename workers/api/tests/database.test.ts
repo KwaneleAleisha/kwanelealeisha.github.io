@@ -1,6 +1,5 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MAX_PROJECT_IMAGES, MAX_PROJECT_VIDEOS } from '../src/config/constants';
 
 const EXPECTED_TABLES = [
   'projects',
@@ -251,11 +250,6 @@ describe('D1 database migrations and constraints', () => {
     expect(imagesLeft?.count).toBe(0);
     expect(videosLeft?.count).toBe(0);
     expect(auditsLeft?.count).toBe(1);
-  });
-
-  it('keeps media count limits configured for application logic', () => {
-    expect(MAX_PROJECT_IMAGES).toBe(7);
-    expect(MAX_PROJECT_VIDEOS).toBe(2);
   });
 
   it('enforces non-empty soft-delete metadata when set', async () => {

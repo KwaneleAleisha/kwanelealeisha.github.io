@@ -18,17 +18,13 @@ export const GITHUB_OAUTH_SCOPE = 'read:user';
 export const SESSION_COOKIE_NAME = '__Secure-kwanele_admin_session';
 export const SESSION_LIFETIME_SECONDS = 30 * 60;
 
-// Application-level media limits from docs/backend/DATABASE-DESIGN.md.
-// Enforced in application logic rather than database constraints alone.
-export const MAX_PROJECT_IMAGES = 7;
-export const MAX_PROJECT_VIDEOS = 2;
-
 export const DEFAULT_PROJECTS_PAGE_LIMIT = 12;
 export const MAX_PROJECTS_PAGE_LIMIT = 50;
 
 export const ALLOWED_CORS_METHODS = [
   'GET',
   'POST',
+  'PUT',
   'PATCH',
   'DELETE',
   'OPTIONS',

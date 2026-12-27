@@ -76,6 +76,16 @@ export class HttpError extends Error {
     });
   }
 
+  public static conflict(
+    message = 'The request conflicts with the current resource state.',
+  ): HttpError {
+    return new HttpError({
+      status: 409,
+      code: 'CONFLICT',
+      message,
+    });
+  }
+
   public static methodNotAllowed(allowedMethods: readonly string[]): HttpError {
     return new HttpError({
       status: 405,

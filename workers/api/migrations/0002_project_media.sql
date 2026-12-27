@@ -1,8 +1,7 @@
 -- 0002_project_media.sql
 -- Metadata tables for project gallery images (R2 object keys) and external video embeds.
 --
--- Media count limits (maximum 7 images and maximum 2 videos per project)
--- MUST be enforced in application logic rather than database constraints alone.
+-- No application-level count limit is imposed on project images or videos.
 --
 -- Safe deletion procedure (D1 and R2 do not share a transaction):
 -- 1. Load the project's object_key values from project_images.

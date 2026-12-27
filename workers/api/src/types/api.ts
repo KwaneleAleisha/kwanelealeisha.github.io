@@ -107,6 +107,44 @@ export interface PublicProjectsListData {
   readonly pagination: ProjectPagination;
 }
 
+export interface AdminProjectImage {
+  readonly id: string;
+  readonly objectKey: string;
+  readonly url: string;
+  readonly altText: string;
+  readonly mimeType: string;
+  readonly sizeBytes: number;
+  readonly displayOrder: number;
+  readonly isThumbnail: boolean;
+  readonly createdAt: string;
+}
+
+export interface AdminProjectVideo {
+  readonly id: string;
+  readonly provider: VideoProvider;
+  readonly embedUrl: string;
+  readonly title: string | null;
+  readonly displayOrder: number;
+  readonly createdAt: string;
+}
+
+export interface AdminProject extends PublicProject {
+  readonly status: 'draft' | 'published';
+  readonly deletedAt: string | null;
+  readonly deletedBy: string | null;
+  readonly images: readonly AdminProjectImage[];
+  readonly videos: readonly AdminProjectVideo[];
+}
+
+export interface AdminProjectsListData {
+  readonly items: readonly AdminProject[];
+  readonly pagination: {
+    readonly limit: number;
+    readonly offset: number;
+    readonly hasMore: boolean;
+  };
+}
+
 export interface RequestContext {
   readonly request: Request;
   readonly env: Env;
