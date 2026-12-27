@@ -25,6 +25,7 @@ The Cloudflare Worker must receive the following protected configuration:
 - `GITHUB_CLIENT_SECRET`
 - `ADMIN_GITHUB_USER_IDS`
 - `SESSION_SECRET`
+- `GITHUB_OAUTH_CALLBACK_URL`
 - `FRONTEND_ORIGIN`
 
 Approved allowlist configuration:
@@ -33,13 +34,13 @@ Approved allowlist configuration:
 ADMIN_GITHUB_USER_IDS=202992844,110722193
 ```
 
-Registered OAuth callback URL (development Worker):
+The callback URL is environment-specific and must be configured explicitly in `GITHUB_OAUTH_CALLBACK_URL`:
 
 ```text
 https://kwanele-portfolio-api.kwanele-portfolio.workers.dev/api/v1/auth/github/callback
 ```
 
-Production will use a separate OAuth application and callback URL once production resources are provisioned.
+Production must use the exact HTTPS callback URL registered on the production GitHub OAuth application. The Worker fails closed when this value is missing or invalid.
 
 For local development, keep secrets and local overrides in `workers/api/.dev.vars` (gitignored); `workers/api/.dev.vars.example` keeps all authentication values empty. Secrets must never be committed to source control or exposed through frontend environment variables.
 
@@ -107,6 +108,7 @@ Current flow and pending stages:
 14. The frontend validates the active session through `GET /api/v1/auth/session`; the Worker verifies the hashed cookie identifier, expiry, revocation state, and current numeric administrator allowlist. **Implemented.**
 15. Authenticated state-changing admin routes use reusable CSRF middleware to verify the active session, exact allowed origin, and the session-bound `X-CSRF-Token`. **Implemented for admin project mutations.**
 16. The frontend calls `POST /api/v1/auth/logout`; the Worker applies CSRF enforcement, revokes the session by hash, and clears the authentication cookie. **Implemented.**
+17. If a new tab has the session cookie but no tab-scoped CSRF token, the frontend calls `POST /api/v1/auth/session/csrf` with the exact allowed `Origin`. The Worker requires the active session, returns a new cryptographically random token, and stores only its SHA-256 hash. Recovered tokens are additive, so another active tab's token remains valid. **Implemented.**
 
 Do not request repository access or any additional OAuth scopes unless a future feature explicitly requires them.
 
@@ -115,6 +117,7 @@ Do not request repository access or any additional OAuth scopes unless a future 
 - Generate cryptographically random session tokens.
 - Store only a secure hash of each session token in D1 (`admin_sessions`).
 - Store only a secure hash of the session-bound CSRF token in D1 (`csrf_token_hash`).
+- Store recovered session-bound CSRF token hashes in `admin_session_csrf_tokens`; never store raw CSRF tokens. Recovery is intentionally origin-protected and does not bypass CSRF validation for subsequent mutations.
 - Use `HttpOnly`, `Secure`, `SameSite=None`, and `Partitioned` cookie attributes where validated by the CHIPS browser proof of concept.
 - Set a narrow cookie path and explicit expiry.
 - Rotate sessions after authentication.
@@ -135,6 +138,8 @@ All cookie-authenticated mutations must:
 - Reject missing or invalid CSRF tokens.
 - Validate content types and request methods.
 - Avoid treating `SameSite` as the only CSRF defense.
+
+`POST /api/v1/auth/session/csrf` is a bootstrap-only exception: it requires an active session cookie and an exact allowed `Origin` so a tab can recover a CSRF token after refresh or when opened separately. It does not mutate application data, and the returned token is required for all later state-changing requests.
 
 ## 7. CORS
 
@@ -186,5 +191,5 @@ Production authentication is blocked until:
 
 ## 12. Current implementation status
 
-- **Implemented:** D1 schema tables for `admin_sessions`, `oauth_states`, `login_tickets`, and `admin_audit_events` (`0003_authentication.sql`, `0004_audit_events.sql`); exact-origin CORS and preflight middleware (`workers/api/src/middleware/cors.ts`); reusable CSRF enforcement middleware for authenticated state-changing routes; `X-CSRF-Token` header constant (`workers/api/src/config/constants.ts`); `GET /api/v1/auth/github`; `GET /api/v1/auth/github/callback`; `POST /api/v1/auth/session/exchange`; `GET /api/v1/auth/session`; `POST /api/v1/auth/logout`; cryptographic OAuth state generation, hashing, expiry, atomic one-time consumption, and cleanup; server-side GitHub code exchange and identity lookup; numeric GitHub administrator allowlist enforcement; short-lived hashed login-ticket issuance; hashed session and CSRF-token storage; secure partitioned session-cookie issuance with a documented 30-minute lifetime; active-session validation using the hashed cookie identifier, expiry, revocation, and current administrator allowlist; CSRF-protected session revocation and cookie clearing.
+- **Implemented:** D1 schema tables for `admin_sessions`, `oauth_states`, `login_tickets`, `admin_audit_events`, and additive recovered CSRF token hashes (`0003_authentication.sql`, `0004_audit_events.sql`, `0006_session_csrf_tokens.sql`); explicit environment-specific OAuth callback validation; exact-origin CORS and preflight middleware (`workers/api/src/middleware/cors.ts`); reusable CSRF enforcement middleware for authenticated state-changing routes; `GET /api/v1/auth/github`; `GET /api/v1/auth/github/callback`; `POST /api/v1/auth/session/exchange`; `GET /api/v1/auth/session`; `POST /api/v1/auth/session/csrf`; `POST /api/v1/auth/logout`; cryptographic OAuth state generation, hashing, expiry, atomic one-time consumption, and cleanup; server-side GitHub code exchange and identity lookup; numeric GitHub administrator allowlist enforcement; short-lived hashed login-ticket issuance; hashed session and CSRF-token storage; secure partitioned session-cookie issuance with a documented 30-minute lifetime; active-session validation using the hashed cookie identifier, expiry, revocation, and current administrator allowlist; CSRF-protected session revocation and cookie clearing.
 - **Implemented:** authenticated admin project CRUD routes, publication transitions, soft deletion, deleted-project administrator listing/detail access, CSRF-protected restoration through `POST /api/v1/admin/projects/:id/restore`, and append-only `project.created`, `project.updated`, `project.published`, `project.unpublished`, `project.deleted`, and `project.restored` audit events. **Not yet implemented:** the CHIPS browser proof of concept.

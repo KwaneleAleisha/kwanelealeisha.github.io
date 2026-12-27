@@ -90,7 +90,7 @@ The authorization code and GitHub client secret must never be exposed to fronten
 
 ### POST `/auth/session/exchange`
 
-Proposed endpoint for exchanging a short-lived login ticket within the tested embedded session-establishment context.
+Exchanges a short-lived login ticket within the tested embedded session-establishment context.
 
 Responsibilities:
 
@@ -99,25 +99,23 @@ Responsibilities:
 - Confirm that it has not previously been used.
 - Confirm the associated administrator remains authorized.
 - Consume the ticket atomically.
-- Establish the session cookie if the browser supports the selected authentication design.
+- Establish the secure HttpOnly session cookie.
 
-This endpoint is conditional on the cross-site authentication proof of concept. Its final contract must be adjusted if a different secure approach is selected.
+The cross-site cookie behavior remains subject to the browser proof of concept.
 
 ### GET `/auth/session`
 
 Returns the current authenticated administrator's session information.
 
-Example:
+The endpoint returns verified administrator identity and expiry only:
 
 ```json
 {
   "success": true,
   "data": {
-    "authenticated": true,
-    "administrator": {
-      "username": "authorized-github-user"
-    },
-    "csrfToken": "session-bound-csrf-token"
+    "githubUserId": "202992844",
+    "githubLogin": "verified-github-login",
+    "expiresAt": "2030-01-01T00:30:00.000Z"
   }
 }
 ```
@@ -125,6 +123,16 @@ Example:
 The response must not contain the raw session credential.
 
 An unauthenticated request must return HTTP `401`.
+
+### POST `/auth/session/csrf`
+
+Recovers a session-bound CSRF token for an authenticated browser tab that has
+the HttpOnly session cookie but no token in its tab-scoped `sessionStorage`.
+The request must include an active session cookie and the exact allowed
+`Origin`. The response contains the raw token for immediate storage in
+`sessionStorage`; only its SHA-256 hash is persisted. Recovered tokens are
+additive and do not invalidate another active tab's token. The endpoint does
+not replace CSRF protection on later state-changing requests.
 
 ### POST `/auth/logout`
 

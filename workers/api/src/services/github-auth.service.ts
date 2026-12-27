@@ -5,7 +5,6 @@ import {
 import {
   GITHUB_API_USER_URL,
   GITHUB_OAUTH_AUTHORIZE_URL,
-  GITHUB_OAUTH_CALLBACK_URL,
   GITHUB_OAUTH_SCOPE,
   GITHUB_OAUTH_TOKEN_URL,
 } from '../config/constants';
@@ -95,10 +94,11 @@ async function readJson(response: Response): Promise<unknown> {
 export function buildGitHubAuthorizationUrl(
   clientId: string,
   state: string,
+  callbackUrl: string,
 ): string {
   const url = new URL(GITHUB_OAUTH_AUTHORIZE_URL);
   url.searchParams.set('client_id', clientId);
-  url.searchParams.set('redirect_uri', GITHUB_OAUTH_CALLBACK_URL);
+  url.searchParams.set('redirect_uri', callbackUrl);
   url.searchParams.set('scope', GITHUB_OAUTH_SCOPE);
   url.searchParams.set('state', state);
   return url.toString();
@@ -107,10 +107,14 @@ export function buildGitHubAuthorizationUrl(
 export async function startGitHubAuthorization(
   env: Env,
 ): Promise<GitHubAuthorizationStart> {
-  const { githubClientId } = getAuthConfig(env);
+  const { githubClientId, githubOAuthCallbackUrl } = getAuthConfig(env);
   const { state } = await createOAuthState(env);
   return {
-    authorizationUrl: buildGitHubAuthorizationUrl(githubClientId, state),
+    authorizationUrl: buildGitHubAuthorizationUrl(
+      githubClientId,
+      state,
+      githubOAuthCallbackUrl,
+    ),
   };
 }
 
@@ -119,12 +123,13 @@ async function exchangeAuthorizationCode(
   code: string,
   fetchImpl: FetchFunction,
 ): Promise<string> {
-  const { githubClientId, githubClientSecret } = getAuthConfig(env);
+  const { githubClientId, githubClientSecret, githubOAuthCallbackUrl } =
+    getAuthConfig(env);
   const body = new URLSearchParams({
     client_id: githubClientId,
     client_secret: githubClientSecret,
     code,
-    redirect_uri: GITHUB_OAUTH_CALLBACK_URL,
+    redirect_uri: githubOAuthCallbackUrl,
   });
 
   let response: Response;

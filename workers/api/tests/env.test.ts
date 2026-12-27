@@ -77,6 +77,7 @@ describe('Authentication environment configuration', () => {
             ALLOWED_ORIGINS: 'http://127.0.0.1:3000',
             GITHUB_CLIENT_ID: 'test-client-id',
             GITHUB_CLIENT_SECRET: 'test-client-secret',
+            GITHUB_OAUTH_CALLBACK_URL: 'https://api.example.test/api/v1/auth/github/callback',
             SESSION_SECRET: 'a'.repeat(64),
             ADMIN_GITHUB_USER_IDS: '202992844,110722193',
         };
@@ -85,6 +86,7 @@ describe('Authentication environment configuration', () => {
             expect(getAuthConfig(validEnv)).toEqual({
                 githubClientId: 'test-client-id',
                 githubClientSecret: 'test-client-secret',
+                githubOAuthCallbackUrl: 'https://api.example.test/api/v1/auth/github/callback',
                 sessionSecret: 'a'.repeat(64),
                 adminGithubUserIds: ['202992844', '110722193'],
             });
@@ -101,6 +103,7 @@ describe('Authentication environment configuration', () => {
             expect(getAuthConfig(testEnv)).toMatchObject({
                 githubClientId: 'test-client-id',
                 githubClientSecret: 'test-client-secret',
+                githubOAuthCallbackUrl: 'https://api.example.test/api/v1/auth/github/callback',
                 sessionSecret: 'a'.repeat(64),
             });
         });
@@ -119,6 +122,21 @@ describe('Authentication environment configuration', () => {
             expect(() => getAuthConfig(testEnv)).toThrow(
                 'GITHUB_CLIENT_SECRET is required.',
             );
+        });
+
+        it('rejects a missing OAuth callback URL', () => {
+            const { GITHUB_OAUTH_CALLBACK_URL: _omitted, ...testEnv } = validEnv;
+
+            expect(() => getAuthConfig(testEnv)).toThrow(
+                'GITHUB_OAUTH_CALLBACK_URL is required.',
+            );
+        });
+
+        it('rejects an invalid OAuth callback URL', () => {
+            expect(() => getAuthConfig({
+                ...validEnv,
+                GITHUB_OAUTH_CALLBACK_URL: 'not-a-url',
+            })).toThrow('GITHUB_OAUTH_CALLBACK_URL must be a valid URL.');
         });
 
         it('rejects a missing session secret', () => {
@@ -173,6 +191,27 @@ describe('Authentication environment configuration', () => {
             ).toThrow(
                 'FRONTEND_ORIGIN must be an exact HTTPS origin in production.',
             );
+        });
+
+        it('rejects an HTTP callback URL in production', () => {
+            expect(() => getAuthConfig({
+                ...productionEnv,
+                GITHUB_CLIENT_ID: 'id',
+                GITHUB_CLIENT_SECRET: 'secret',
+                SESSION_SECRET: 'a'.repeat(64),
+                ADMIN_GITHUB_USER_IDS: '202992844',
+                GITHUB_OAUTH_CALLBACK_URL: 'http://api.example.test/api/v1/auth/github/callback',
+            })).toThrow('GITHUB_OAUTH_CALLBACK_URL must use HTTPS in production.');
+        });
+
+        it('rejects a missing production OAuth callback URL', () => {
+            expect(() => getAuthConfig({
+                ...productionEnv,
+                GITHUB_CLIENT_ID: 'id',
+                GITHUB_CLIENT_SECRET: 'secret',
+                SESSION_SECRET: 'a'.repeat(64),
+                ADMIN_GITHUB_USER_IDS: '202992844',
+            })).toThrow('GITHUB_OAUTH_CALLBACK_URL is required.');
         });
 
         it('fails closed when ENVIRONMENT is missing', () => {

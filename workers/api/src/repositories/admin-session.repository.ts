@@ -57,3 +57,35 @@ export async function revokeAdminSession(
     .run();
   return result.meta.changes === 1;
 }
+
+export async function insertAdminSessionCsrfToken(
+  db: D1Database,
+  sessionId: string,
+  tokenHash: string,
+  createdAt: string,
+): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO admin_session_csrf_tokens
+       (session_id, token_hash, created_at)
+       VALUES (?, ?, ?)`,
+    )
+    .bind(sessionId, tokenHash, createdAt)
+    .run();
+}
+
+export async function listAdminSessionCsrfTokenHashes(
+  db: D1Database,
+  sessionId: string,
+): Promise<readonly string[]> {
+  const result = await db
+    .prepare(
+      `SELECT token_hash
+       FROM admin_session_csrf_tokens
+       WHERE session_id = ?`,
+    )
+    .bind(sessionId)
+    .all<{ token_hash: string }>();
+
+  return result.results.map((row) => row.token_hash);
+}

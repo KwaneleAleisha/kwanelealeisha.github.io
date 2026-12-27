@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseResponse } from "../src/admin/api/client.js";
+import { normalizeApiBaseUrl } from "../src/admin/api/config.js";
 import { mapProjectPayload } from "../src/admin/api/project-payload.js";
 
 const form = {
@@ -34,4 +35,17 @@ test("API errors preserve backend status, code and validation details", async ()
     assert.deepEqual(error.details, [{ field: "title", message: "Required." }]);
     return true;
   });
+});
+
+test("API configuration normalizes an origin and preserves an explicit API path", () => {
+  assert.equal(normalizeApiBaseUrl("https://api.example.test", "production"), "https://api.example.test/api/v1");
+  assert.equal(normalizeApiBaseUrl("https://api.example.test/api/v1/", "production"), "https://api.example.test/api/v1");
+});
+
+test("production API configuration fails closed when missing", () => {
+  assert.throws(() => normalizeApiBaseUrl(undefined, "production"), /must be configured/);
+});
+
+test("development API configuration has an explicit local-only default", () => {
+  assert.equal(normalizeApiBaseUrl(undefined, "development"), "http://localhost:8787/api/v1");
 });

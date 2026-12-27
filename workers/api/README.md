@@ -12,12 +12,14 @@ Cloudflare Workers + D1 + R2 backend foundation for the portfolio. The project s
 | Production D1 | `kwanele-portfolio-db-prod` | Not provisioned |
 | Production Worker | `kwanele-portfolio-api-prod` | Not deployed |
 
-The four development D1 migrations have been applied remotely:
+The development D1 migrations are:
 
 - `0001_initial_schema.sql`
 - `0002_project_media.sql`
 - `0003_authentication.sql`
 - `0004_audit_events.sql`
+- `0005_project_soft_delete.sql`
+- `0006_session_csrf_tokens.sql`
 
 ## Scripts
 

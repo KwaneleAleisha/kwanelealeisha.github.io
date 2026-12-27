@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { authApi, clearCsrfToken, setCsrfToken } from "../api/client";
+import { authApi, clearCsrfToken, getCsrfToken, setCsrfToken } from "../api/client";
 import { AuthContext } from "./auth-context";
 
 const ticketExchanges = new Map();
@@ -53,7 +53,11 @@ export function AuthProvider({ children }) {
           setCsrfToken(result.csrfToken);
           removeLoginTicket();
         }
-        await validate();
+        const session = await validate();
+        if (session && !getCsrfToken()) {
+          const recovered = await authApi.recoverCsrfToken();
+          setCsrfToken(recovered.csrfToken);
+        }
       } catch (requestError) {
         removeLoginTicket();
         setStatus("error");

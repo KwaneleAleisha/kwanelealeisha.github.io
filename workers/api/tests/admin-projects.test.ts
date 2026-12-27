@@ -11,6 +11,7 @@ const authEnv: Env = {
   ...env,
   GITHUB_CLIENT_ID: 'client-id',
   GITHUB_CLIENT_SECRET: 'client-secret',
+  GITHUB_OAUTH_CALLBACK_URL: 'https://api.example.test/api/v1/auth/github/callback',
   SESSION_SECRET: 's'.repeat(64),
   ADMIN_GITHUB_USER_IDS: '202992844,110722193',
 };

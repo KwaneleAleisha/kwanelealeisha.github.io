@@ -10,7 +10,6 @@ import {
 } from 'vitest';
 import {
   GITHUB_API_USER_URL,
-  GITHUB_OAUTH_CALLBACK_URL,
   GITHUB_OAUTH_TOKEN_URL,
 } from '../src/config/constants';
 import { hashOAuthState, createOAuthState } from '../src/services/oauth-state.service';
@@ -22,6 +21,7 @@ const authEnv: Env = {
   ...env,
   GITHUB_CLIENT_ID: 'github-client-id',
   GITHUB_CLIENT_SECRET: 'github-client-secret',
+  GITHUB_OAUTH_CALLBACK_URL: 'https://api.example.test/api/v1/auth/github/callback',
   SESSION_SECRET: 's'.repeat(64),
   ADMIN_GITHUB_USER_IDS: '202992844,110722193',
 };
@@ -106,7 +106,7 @@ describe('GitHub OAuth routes', () => {
     );
     expect(url.searchParams.get('client_id')).toBe('github-client-id');
     expect(url.searchParams.get('scope')).toBe('read:user');
-    expect(url.searchParams.get('redirect_uri')).toBe(GITHUB_OAUTH_CALLBACK_URL);
+    expect(url.searchParams.get('redirect_uri')).toBe(authEnv.GITHUB_OAUTH_CALLBACK_URL);
     expect(url.searchParams.get('state')).toMatch(/^[A-Za-z0-9_-]{43}$/);
 
     const stored = await env.DB
@@ -114,6 +114,24 @@ describe('GitHub OAuth routes', () => {
       .first<{ state_hash: string }>();
     expect(stored?.state_hash).toBe(
       await hashOAuthState(url.searchParams.get('state') ?? ''),
+    );
+  });
+
+  it('uses the configured callback URL during token exchange', async () => {
+    const state = await createCallbackState();
+    const fetchMock = vi.fn<FetchFunction>();
+    mockGitHubSuccess(fetchMock, 202992844);
+    vi.stubGlobal('fetch', fetchMock);
+
+    const response = await fetchWorker(
+      `https://api.example.test/api/v1/auth/github/callback?state=${encodeURIComponent(state)}&code=authorization-code`,
+      authEnv,
+    );
+
+    expect(response.status).toBe(302);
+    const tokenRequest = fetchMock.mock.calls[0]?.[1];
+    expect((tokenRequest?.body as URLSearchParams).get('redirect_uri')).toBe(
+      authEnv.GITHUB_OAUTH_CALLBACK_URL,
     );
   });
 

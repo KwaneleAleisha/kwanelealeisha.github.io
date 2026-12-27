@@ -11,6 +11,7 @@ export interface Env {
   // Optional until authentication configuration is explicitly loaded.
   readonly GITHUB_CLIENT_ID?: string;
   readonly GITHUB_CLIENT_SECRET?: string;
+  readonly GITHUB_OAUTH_CALLBACK_URL?: string;
   readonly SESSION_SECRET?: string;
   readonly ADMIN_GITHUB_USER_IDS?: string;
 }

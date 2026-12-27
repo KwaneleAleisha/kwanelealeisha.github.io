@@ -7,13 +7,15 @@ import {
 } from '../config/constants';
 import {
   findActiveAdminSession,
+  insertAdminSessionCsrfToken,
+  listAdminSessionCsrfTokenHashes,
   insertAdminSession,
   revokeAdminSession,
 } from '../repositories/admin-session.repository';
 import { consumeLoginTicket } from './login-ticket.service';
 import type { AdminSessionRow, LoginTicketRow } from '../types/database';
 import type { Env } from '../types/env';
-import { generateSecureToken, sha256Hex } from '../utils/crypto';
+import { constantTimeEqualHex, generateSecureToken, sha256Hex } from '../utils/crypto';
 
 const SESSION_TOKEN_BYTES = 32;
 const SESSION_LIFETIME_MS = SESSION_LIFETIME_SECONDS * 1000;
@@ -29,6 +31,10 @@ export interface ValidatedSession {
   readonly githubUserId: string;
   readonly githubLogin: string;
   readonly expiresAt: string;
+}
+
+export interface CsrfTokenRecoveryResult {
+  readonly csrfToken: string;
 }
 
 function buildSessionCookie(sessionToken: string): string {
@@ -178,4 +184,34 @@ export async function revokeSession(
     session.id,
     currentTime.toISOString(),
   );
+}
+
+export async function recoverCsrfToken(
+  env: Env,
+  cookieHeader: string | null,
+  currentTime = new Date(),
+): Promise<CsrfTokenRecoveryResult | null> {
+  const session = await resolveActiveAdminSession(env, cookieHeader, currentTime);
+  if (session === null) {
+    return null;
+  }
+
+  const csrfToken = generateSecureToken(SESSION_TOKEN_BYTES);
+  await insertAdminSessionCsrfToken(
+    env.DB,
+    session.id,
+    await sha256Hex(csrfToken),
+    currentTime.toISOString(),
+  );
+
+  return { csrfToken };
+}
+
+export async function hasRecoveredCsrfToken(
+  env: Env,
+  session: AdminSessionRow,
+  csrfTokenHash: string,
+): Promise<boolean> {
+  const hashes = await listAdminSessionCsrfTokenHashes(env.DB, session.id);
+  return hashes.some((hash) => constantTimeEqualHex(hash, csrfTokenHash));
 }

@@ -11,8 +11,6 @@ export const GITHUB_OAUTH_AUTHORIZE_URL =
 export const GITHUB_OAUTH_TOKEN_URL =
   'https://github.com/login/oauth/access_token';
 export const GITHUB_API_USER_URL = 'https://api.github.com/user';
-export const GITHUB_OAUTH_CALLBACK_URL =
-  'https://kwanele-portfolio-api.kwanele-portfolio.workers.dev/api/v1/auth/github/callback';
 export const GITHUB_OAUTH_SCOPE = 'read:user';
 
 export const SESSION_COOKIE_NAME = '__Secure-kwanele_admin_session';

@@ -11,6 +11,7 @@ import {
 import {
   buildClearedSessionCookie,
   exchangeLoginTicket,
+  recoverCsrfToken,
   revokeSession,
   validateSession,
 } from '../services/session.service';
@@ -145,6 +146,24 @@ async function handleLogout(
   );
 }
 
+async function handleCsrfRecovery(
+  context: RequestContext,
+): Promise<Response> {
+  if (context.origin === null || context.allowedOrigin === null) {
+    throw HttpError.forbidden('CSRF token recovery requires an allowed origin.');
+  }
+
+  const result = await recoverCsrfToken(
+    context.env,
+    context.request.headers.get('Cookie'),
+  );
+  if (result === null) {
+    throw HttpError.unauthorized();
+  }
+
+  return jsonSuccess(result, { requestId: context.requestId });
+}
+
 export function registerAuthRoutes(router: Router): void {
   router.get(`${API_BASE_PATH}/auth/github`, handleGitHubAuthorization);
   router.get(
@@ -159,5 +178,6 @@ export function registerAuthRoutes(router: Router): void {
     `${API_BASE_PATH}/auth/session`,
     handleSessionValidation,
   );
+  router.post(`${API_BASE_PATH}/auth/session/csrf`, handleCsrfRecovery);
   router.post(`${API_BASE_PATH}/auth/logout`, handleLogout);
 }

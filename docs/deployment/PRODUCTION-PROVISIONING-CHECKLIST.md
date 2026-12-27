@@ -8,8 +8,9 @@ Before deploying `kwanele-portfolio-api-prod`, provision and review:
 - A private production R2 bucket, then add its real binding and bucket name to the production `r2_buckets` configuration when media serving is enabled.
 - Worker secrets: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_SECRET`, and `ADMIN_GITHUB_USER_IDS`.
 - Production variables: `ENVIRONMENT=production`, `API_VERSION=v1`, and the exact HTTPS `FRONTEND_ORIGIN=https://kwanelealeisha.github.io`.
-- GitHub OAuth's registered callback URL:
-  `https://kwanele-portfolio-api.kwanele-portfolio.workers.dev/api/v1/auth/github/callback`
+- Production OAuth variable: `GITHUB_OAUTH_CALLBACK_URL`, set to the exact HTTPS callback registered with the production GitHub OAuth application.
+- GitHub Pages repository variable: `VITE_API_BASE_URL`, set to the reviewed production Worker origin. The Pages workflow passes this explicitly; if it is missing, the production frontend build fails closed.
+- Register the exact configured `GITHUB_OAUTH_CALLBACK_URL` with the matching GitHub OAuth application; development and production callbacks must not be conflated.
 - The production D1 migrations applied through an approved, separately reviewed release procedure.
 
 Validation gates before deployment:

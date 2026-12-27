@@ -1,5 +1,8 @@
 import { CSRF_TOKEN_HEADER } from '../config/constants';
-import { resolveActiveAdminSession } from '../services/session.service';
+import {
+  hasRecoveredCsrfToken,
+  resolveActiveAdminSession,
+} from '../services/session.service';
 import type { AdminSessionRow } from '../types/database';
 import type { RequestContext } from '../types/api';
 import type { RouteHandler } from '../router';
@@ -35,7 +38,10 @@ export async function enforceCsrfProtection(
   }
 
   const csrfTokenHash = await sha256Hex(csrfToken);
-  if (!constantTimeEqualHex(csrfTokenHash, session.csrf_token_hash)) {
+  if (
+    !constantTimeEqualHex(csrfTokenHash, session.csrf_token_hash) &&
+    !(await hasRecoveredCsrfToken(context.env, session, csrfTokenHash))
+  ) {
     throw HttpError.forbidden('CSRF validation failed.');
   }
 

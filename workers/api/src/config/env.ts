@@ -11,6 +11,7 @@ export interface RuntimeConfig {
 export interface AuthConfig {
   readonly githubClientId: string;
   readonly githubClientSecret: string;
+  readonly githubOAuthCallbackUrl: string;
   readonly sessionSecret: string;
   readonly adminGithubUserIds: readonly string[];
 }
@@ -144,6 +145,7 @@ export function parseAdminGithubUserIds(
 export function getAuthConfig(env: Env): AuthConfig {
   const githubClientId = env.GITHUB_CLIENT_ID?.trim();
   const githubClientSecret = env.GITHUB_CLIENT_SECRET?.trim();
+  const githubOAuthCallbackUrl = env.GITHUB_OAUTH_CALLBACK_URL?.trim();
   const sessionSecret = env.SESSION_SECRET?.trim();
 
   if (!githubClientId) {
@@ -152,6 +154,33 @@ export function getAuthConfig(env: Env): AuthConfig {
 
   if (!githubClientSecret) {
     throw new Error('GITHUB_CLIENT_SECRET is required.');
+  }
+
+  if (!githubOAuthCallbackUrl) {
+    throw new Error('GITHUB_OAUTH_CALLBACK_URL is required.');
+  }
+
+  const environment = parseEnvironment(env.ENVIRONMENT);
+  let callbackUrl: URL;
+  try {
+    callbackUrl = new URL(githubOAuthCallbackUrl);
+  } catch {
+    throw new Error('GITHUB_OAUTH_CALLBACK_URL must be a valid URL.');
+  }
+
+  if (
+    !['http:', 'https:'].includes(callbackUrl.protocol) ||
+    callbackUrl.username.length > 0 ||
+    callbackUrl.password.length > 0 ||
+    callbackUrl.search.length > 0 ||
+    callbackUrl.hash.length > 0 ||
+    callbackUrl.pathname !== '/api/v1/auth/github/callback'
+  ) {
+    throw new Error('GITHUB_OAUTH_CALLBACK_URL must be an exact callback URL.');
+  }
+
+  if (environment === 'production' && callbackUrl.protocol !== 'https:') {
+    throw new Error('GITHUB_OAUTH_CALLBACK_URL must use HTTPS in production.');
   }
 
   if (!sessionSecret || sessionSecret.length < 32) {
@@ -163,6 +192,7 @@ export function getAuthConfig(env: Env): AuthConfig {
   return {
     githubClientId,
     githubClientSecret,
+    githubOAuthCallbackUrl: callbackUrl.toString(),
     sessionSecret,
     adminGithubUserIds: parseAdminGithubUserIds(
       env.ADMIN_GITHUB_USER_IDS,
