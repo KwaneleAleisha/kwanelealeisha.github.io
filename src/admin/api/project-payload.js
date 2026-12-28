@@ -11,6 +11,7 @@ export function mapProjectPayload(form, editing) {
     liveDemoUrl: form.liveDemoUrl || null,
     featured: Boolean(form.featured),
     displayOrder: Number(form.displayOrder),
+    videoLinks: (form.videoLinks || []).map((video) => ({ url: video.url, title: video.title || null })),
   };
   if (editing) payload.slug = form.slug;
   return payload;

@@ -21,6 +21,7 @@ async function clearData(): Promise<void> {
     env.DB.prepare('DELETE FROM media_assets'),
     env.DB.prepare('DELETE FROM project_images'),
     env.DB.prepare('DELETE FROM project_videos'),
+    env.DB.prepare('DELETE FROM project_video_links'),
     env.DB.prepare('DELETE FROM projects'),
     env.DB.prepare('DELETE FROM admin_sessions'),
     env.DB.prepare('DELETE FROM admin_audit_events'),
@@ -84,6 +85,21 @@ describe('admin project management', () => {
     expect(body.data.technologies).toEqual(payload.technologies);
     const audit = await env.DB.prepare('SELECT action, github_user_id FROM admin_audit_events').first<{ action: string; github_user_id: string }>();
     expect(audit).toEqual({ action: 'project.created', github_user_id: '202992844' });
+  });
+
+  it('stores validated YouTube and Vimeo links with safe provider embeds', async () => {
+    const response = await request('/api/v1/admin/projects', { method: 'POST', body: JSON.stringify({ ...payload, videoLinks: [
+      { url: 'https://youtu.be/abc_123', title: 'Walkthrough' },
+      { url: 'https://vimeo.com/123456789', title: 'Case study' },
+    ] }) });
+    expect(response.status).toBe(201);
+    const project = (await response.json<ApiSuccessResponse<AdminProject>>()).data;
+    expect(project.videos.map((video) => ({ provider: video.provider, url: video.url, embedUrl: video.embedUrl }))).toEqual([
+      { provider: 'youtube', url: 'https://youtu.be/abc_123', embedUrl: 'https://www.youtube-nocookie.com/embed/abc_123' },
+      { provider: 'vimeo', url: 'https://vimeo.com/123456789', embedUrl: 'https://player.vimeo.com/video/123456789' },
+    ]);
+    const invalid = await request('/api/v1/admin/projects', { method: 'POST', body: JSON.stringify({ ...payload, title: 'Invalid video project', videoLinks: [{ url: 'https://example.com/video' }] }) });
+    expect(invalid.status).toBe(400);
   });
 
   it('supports authenticated listing, detail, search and status filtering', async () => {

@@ -64,6 +64,22 @@ There is no application-level maximum number of images. The thumbnail should pre
 
 There is no application-level maximum number of videos per project.
 
+### `project_video_links`
+
+The unified project editor stores validated external YouTube and Vimeo links in this additive table. Existing `project_videos` records remain compatible.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | TEXT | Primary key |
+| `project_id` | TEXT | Foreign key to projects |
+| `provider` | TEXT | `youtube` or `vimeo` |
+| `video_url` | TEXT | Original validated HTTPS link |
+| `video_id` | TEXT | Extracted provider identifier |
+| `embed_url` | TEXT | Provider-safe embed URL |
+| `title` | TEXT | Optional display title |
+| `display_order` | INTEGER | Project-local order |
+| `created_at` | TEXT | UTC |
+
 ### `admin_sessions` (if database-backed sessions are selected)
 
 | Column | Type | Notes |
@@ -110,6 +126,7 @@ Recommended:
 - Index on `(projects.status, projects.featured, projects.display_order)`.
 - Index on `project_images(project_id, display_order)`.
 - Index on `project_videos(project_id, display_order)`.
+- Index on `project_video_links(project_id, display_order)`.
 - Index on `admin_sessions(expires_at)`.
 
 ## Deletion behavior

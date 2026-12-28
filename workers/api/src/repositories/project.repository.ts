@@ -2,6 +2,7 @@ import type {
   ProjectImageRow,
   ProjectRow,
   ProjectVideoRow,
+  ProjectVideoLinkRow,
   AdminAuditEventRow,
 } from '../types/database';
 import {
@@ -258,8 +259,9 @@ export async function insertProjectWithAudit(
   db: D1Database,
   row: ProjectRow,
   audit: AdminAuditEventRow,
+  videoLinks: readonly ProjectVideoLinkRow[] = [],
 ): Promise<void> {
-  await db.batch([
+  const statements: D1PreparedStatement[] = [
     db.prepare(`INSERT INTO projects
       (id, title, slug, summary, description, purpose, significance, category,
        technologies_json, github_url, live_demo_url, status, featured, display_order,
@@ -269,8 +271,13 @@ export async function insertProjectWithAudit(
         row.significance, row.category, row.technologies_json, row.github_url,
         row.live_demo_url, row.status === 'archived' ? 'draft' : row.status, row.featured, row.display_order,
         row.created_at, row.updated_at, row.published_at, row.deleted_at, row.deleted_by, row.archived_at, row.archived_by),
-    prepareAuditEventInsert(db, audit),
-  ]);
+  ];
+  statements.push(...videoLinks.map((link) => db.prepare(`INSERT INTO project_video_links
+    (id, project_id, provider, video_url, video_id, embed_url, title, display_order, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(link.id, link.project_id, link.provider, link.video_url, link.video_id, link.embed_url, link.title, link.display_order, link.created_at)));
+  statements.push(prepareAuditEventInsert(db, audit));
+  await db.batch(statements);
 }
 
 export async function updateProjectWithAudit(
@@ -278,6 +285,7 @@ export async function updateProjectWithAudit(
   id: string,
   updates: Readonly<Record<string, string | number | null>>,
   audit: AdminAuditEventRow,
+  videoLinks?: readonly ProjectVideoLinkRow[],
 ): Promise<boolean> {
   const allowedColumns = new Set([
     'title', 'slug', 'summary', 'description', 'purpose', 'significance',
@@ -289,10 +297,18 @@ export async function updateProjectWithAudit(
   if (assignments.length === 0) return false;
   const bindings = entries.map(([, value]) => value);
   bindings.push(id);
-  const result = await db.batch([
+  const statements: D1PreparedStatement[] = [
     db.prepare(`UPDATE projects SET ${assignments.join(', ')} WHERE id = ? AND deleted_at IS NULL`).bind(...bindings),
-    prepareConditionalAuditEventInsert(db, audit, id, String(updates.updated_at)),
-  ]);
+  ];
+  if (videoLinks !== undefined) {
+    statements.push(db.prepare('DELETE FROM project_video_links WHERE project_id = ?').bind(id));
+    statements.push(...videoLinks.map((link) => db.prepare(`INSERT INTO project_video_links
+      (id, project_id, provider, video_url, video_id, embed_url, title, display_order, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(link.id, link.project_id, link.provider, link.video_url, link.video_id, link.embed_url, link.title, link.display_order, link.created_at)));
+  }
+  statements.push(prepareConditionalAuditEventInsert(db, audit, id, String(updates.updated_at)));
+  const result = await db.batch(statements);
   const mutation = result[0];
   return mutation?.meta.changes === 1;
 }
@@ -401,5 +417,23 @@ export async function listProjectVideosByProjectIds(
     }
   }
 
+  return grouped;
+}
+
+export async function listProjectVideoLinksByProjectIds(
+  db: D1Database,
+  projectIds: readonly string[],
+): Promise<Map<string, ProjectVideoLinkRow[]>> {
+  const grouped = new Map<string, ProjectVideoLinkRow[]>();
+  if (projectIds.length === 0) return grouped;
+  const result = await db.prepare(`SELECT id, project_id, provider, video_url, video_id, embed_url, title, display_order, created_at
+    FROM project_video_links
+    WHERE project_id IN (${buildPlaceholders(projectIds.length)})
+    ORDER BY project_id ASC, display_order ASC, id ASC`).bind(...projectIds).all<ProjectVideoLinkRow>();
+  for (const row of result.results) {
+    const existing = grouped.get(row.project_id);
+    if (existing) existing.push(row);
+    else grouped.set(row.project_id, [row]);
+  }
   return grouped;
 }

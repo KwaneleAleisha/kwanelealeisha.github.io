@@ -126,6 +126,7 @@ export interface AdminProjectVideo {
   readonly title: string | null;
   readonly displayOrder: number;
   readonly createdAt: string;
+  readonly url?: string;
 }
 
 export interface AdminProject extends PublicProject {

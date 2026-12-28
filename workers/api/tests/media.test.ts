@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { fetchWorker } from './helpers/worker';
+import { associateMedia } from '../src/repositories/media.repository';
 
 async function reset(): Promise<void> {
   const media = env.MEDIA;
@@ -64,5 +65,17 @@ describe('public media delivery', () => {
     await env.DB.prepare("UPDATE projects SET status = 'draft', published_at = NULL WHERE id = ?").bind('range-project').run();
     const response = await fetchWorker('https://api.example.test/api/v1/media/range-media');
     expect(response.status).toBe(404);
+  });
+
+  it('keeps one thumbnail when a new project image becomes primary', async () => {
+    await env.DB.prepare(`INSERT INTO project_images (id, project_id, object_key, alt_text, mime_type, size_bytes, display_order, is_thumbnail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind('legacy-thumb', 'range-project', 'legacy/thumb.webp', '', 'image/webp', 3, 0, 1, new Date().toISOString()).run();
+    await env.DB.prepare(`INSERT INTO media_assets (id, object_key, original_filename, mime_type, media_type, size_bytes, project_id, alt_text, display_order, is_thumbnail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .bind('new-thumb', 'media/new-thumb.webp', 'new-thumb.webp', 'image/webp', 'image', 3, 'range-project', '', 1, 0, new Date().toISOString()).run();
+    expect(await associateMedia(env.DB, 'new-thumb', 'range-project', 'New thumbnail', 0, true)).toBe(true);
+    const legacy = await env.DB.prepare('SELECT is_thumbnail FROM project_images WHERE id = ?').bind('legacy-thumb').first<{ is_thumbnail: number }>();
+    const current = await env.DB.prepare('SELECT is_thumbnail FROM media_assets WHERE id = ?').bind('new-thumb').first<{ is_thumbnail: number }>();
+    expect(legacy?.is_thumbnail).toBe(0);
+    expect(current?.is_thumbnail).toBe(1);
   });
 });

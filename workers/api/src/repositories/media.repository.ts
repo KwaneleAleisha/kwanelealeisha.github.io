@@ -19,9 +19,15 @@ export async function findMedia(db: D1Database, id: string): Promise<MediaAssetR
 }
 
 export async function associateMedia(db: D1Database, id: string, projectId: string | null, altText: string, order: number, thumbnail: boolean): Promise<boolean> {
-  const result = await db.prepare(`UPDATE media_assets SET project_id = ?, alt_text = ?, display_order = ?, is_thumbnail = ? WHERE id = ?`)
-    .bind(projectId, altText, order, thumbnail ? 1 : 0, id).run();
-  return result.meta.changes === 1;
+  const statements: D1PreparedStatement[] = [];
+  if (projectId !== null && thumbnail) {
+    statements.push(db.prepare('UPDATE media_assets SET is_thumbnail = 0 WHERE project_id = ? AND media_type = \'image\'').bind(projectId));
+    statements.push(db.prepare('UPDATE project_images SET is_thumbnail = 0 WHERE project_id = ?').bind(projectId));
+  }
+  statements.push(db.prepare(`UPDATE media_assets SET project_id = ?, alt_text = ?, display_order = ?, is_thumbnail = ? WHERE id = ?`)
+    .bind(projectId, altText, order, thumbnail ? 1 : 0, id));
+  const result = await db.batch(statements);
+  return result[result.length - 1]?.meta.changes === 1;
 }
 
 export async function deleteMedia(db: D1Database, id: string): Promise<boolean> {

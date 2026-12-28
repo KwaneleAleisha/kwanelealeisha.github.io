@@ -19,7 +19,7 @@ import AdminLogin from "./admin/pages/AdminLogin";
 import AdminDashboard from "./admin/pages/AdminDashboard";
 import AdminProjects from "./admin/pages/AdminProjects";
 import ProjectForm from "./admin/pages/ProjectForm";
-import MediaLibrary from "./admin/pages/MediaLibrary";
+import PublicProjectDetail from "./components/pages/PublicProjectDetail";
 
 function PublicPortfolio() {
   const appRoot = useRef(null);
@@ -47,6 +47,7 @@ function PublicPortfolio() {
 function App() {
   return <BrowserRouter><AuthProvider><Routes>
     <Route path="/" element={<PublicPortfolio />} />
+    <Route path="/projects/:slug" element={<PublicProjectDetail />} />
     <Route path="/admin/login" element={<AdminLogin />} />
     <Route element={<ProtectedRoute />}>
       <Route path="/admin" element={<AdminLayout />}>
@@ -55,7 +56,6 @@ function App() {
         <Route path="projects/new" element={<ProjectForm />} />
         <Route path="projects/:id/edit" element={<ProjectForm />} />
         <Route path="trash" element={<AdminProjects trash />} />
-        <Route path="media" element={<MediaLibrary />} />
       </Route>
     </Route>
     <Route path="*" element={<Navigate to="/" replace />} />

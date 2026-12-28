@@ -1,6 +1,6 @@
 export type ProjectStatus = 'draft' | 'published' | 'archived';
 
-export type VideoProvider = 'google_drive' | 'r2';
+export type VideoProvider = 'google_drive' | 'r2' | 'youtube' | 'vimeo';
 
 export type AuditOutcome = 'success' | 'failure' | 'denied';
 
@@ -58,6 +58,18 @@ export interface ProjectVideoRow {
   readonly id: string;
   readonly project_id: string;
   readonly provider: VideoProvider;
+  readonly embed_url: string;
+  readonly title: string | null;
+  readonly display_order: number;
+  readonly created_at: string;
+}
+
+export interface ProjectVideoLinkRow {
+  readonly id: string;
+  readonly project_id: string;
+  readonly provider: 'youtube' | 'vimeo';
+  readonly video_url: string;
+  readonly video_id: string;
   readonly embed_url: string;
   readonly title: string | null;
   readonly display_order: number;

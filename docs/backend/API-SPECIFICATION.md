@@ -227,9 +227,9 @@ Example request:
     "TypeScript",
     "Tailwind CSS"
   ],
-  "thumbnailMediaId": "media-id",
-  "galleryMediaIds": [],
-  "videos": [],
+  "videoLinks": [
+    { "url": "https://youtu.be/example", "title": "Project walkthrough" }
+  ],
   "githubUrl": null,
   "liveDemoUrl": null,
   "status": "draft",
@@ -238,7 +238,7 @@ Example request:
 }
 ```
 
-The API must validate the supplied data. There is no application-level count limit for project images or videos; the existing single-thumbnail database constraint remains enforced.
+The API must validate the supplied data. `videoLinks` accepts HTTPS YouTube and Vimeo URLs and stores provider-safe embed URLs. There is no application-level count limit for project images or video links.
 
 New projects should default to draft status unless an explicitly authorized publishing operation is requested.
 
@@ -282,7 +282,7 @@ Draft previews must not become publicly accessible through the public project en
 
 ## 8. Media Endpoints
 
-The current Worker does not implement media upload, replacement, reordering, or deletion endpoints. The admin frontend therefore displays existing media metadata but does not expose nonfunctional upload controls. These endpoints remain a separate R2 implementation phase.
+The project editor is the user-facing media workflow. It uploads and associates images through the authenticated media endpoints while project video links are saved with the project update. The underlying media routes remain reusable service boundaries; there is no separate media navigation item in the admin UI.
 
 ### POST `/admin/media`
 

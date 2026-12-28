@@ -7,6 +7,7 @@ import {
   findPublishedProjectBySlug,
   listProjectImagesByProjectIds,
   listProjectVideosByProjectIds,
+  listProjectVideoLinksByProjectIds,
   listPublishedProjects,
   type ListPublishedProjectsParams,
   type ProjectCursor,
@@ -23,6 +24,7 @@ import type {
   MediaAssetRow,
   ProjectRow,
   ProjectVideoRow,
+  ProjectVideoLinkRow,
 } from '../types/database';
 import type { Env } from '../types/env';
 import { HttpError } from '../utils/http-error';
@@ -259,6 +261,16 @@ function mapProjectVideoRow(row: ProjectVideoRow): PublicProjectVideo {
   };
 }
 
+function mapProjectVideoLinkRow(row: ProjectVideoLinkRow): PublicProjectVideo {
+  return {
+    id: row.id,
+    provider: row.provider,
+    embedUrl: row.embed_url,
+    title: row.title,
+    displayOrder: row.display_order,
+  };
+}
+
 function mapMediaVideo(asset: MediaAssetRow): PublicProjectVideo {
   return {
     id: asset.id,
@@ -274,9 +286,10 @@ export function mapProjectRowToPublic(
   imageRows: readonly ProjectImageRow[],
   videoRows: readonly ProjectVideoRow[],
   mediaVideos: readonly MediaAssetRow[] = [],
+  videoLinks: readonly ProjectVideoLinkRow[] = [],
 ): PublicProject {
   const images = imageRows.map(mapProjectImageRow);
-  const videos = [...videoRows.map(mapProjectVideoRow), ...mediaVideos.map(mapMediaVideo)].sort((left, right) => left.displayOrder - right.displayOrder);
+  const videos = [...videoRows.map(mapProjectVideoRow), ...mediaVideos.map(mapMediaVideo), ...videoLinks.map(mapProjectVideoLinkRow)].sort((left, right) => left.displayOrder - right.displayOrder);
   const thumbnail = images.find((image) => image.isThumbnail) ?? null;
 
   return {
@@ -311,6 +324,7 @@ export async function getPublishedProjects(
   let rows: readonly ProjectRow[];
   let imagesByProject: Map<string, ProjectImageRow[]>;
   let videosByProject: Map<string, ProjectVideoRow[]>;
+  let videoLinksByProject: Map<string, ProjectVideoLinkRow[]>;
 
   try {
     rows = await listPublishedProjects(env.DB, params);
@@ -318,9 +332,10 @@ export async function getPublishedProjects(
     const pageRows = hasMore ? rows.slice(0, params.limit) : rows;
     const projectIds = pageRows.map((row) => row.id);
 
-    [imagesByProject, videosByProject] = await Promise.all([
+    [imagesByProject, videosByProject, videoLinksByProject] = await Promise.all([
       listProjectImagesByProjectIds(env.DB, projectIds),
       listProjectVideosByProjectIds(env.DB, projectIds),
+      listProjectVideoLinksByProjectIds(env.DB, projectIds),
     ]);
     const mediaByProject = await listMediaForProjects(env.DB, projectIds);
 
@@ -330,6 +345,7 @@ export async function getPublishedProjects(
         [...(imagesByProject.get(row.id) ?? []), ...(mediaByProject.get(row.id) ?? []).filter((asset) => asset.media_type === 'image').map((asset) => ({ id: asset.id, project_id: row.id, object_key: asset.id, alt_text: asset.alt_text, mime_type: asset.mime_type, size_bytes: asset.size_bytes, display_order: asset.display_order, is_thumbnail: asset.is_thumbnail, created_at: asset.created_at }))],
         videosByProject.get(row.id) ?? [],
         (mediaByProject.get(row.id) ?? []).filter((asset) => asset.media_type === 'video'),
+        videoLinksByProject.get(row.id) ?? [],
       ),
     );
 
@@ -371,6 +387,7 @@ export async function getPublishedProjectBySlug(
   let row: ProjectRow | null;
   let imagesByProject: Map<string, ProjectImageRow[]>;
   let videosByProject: Map<string, ProjectVideoRow[]>;
+  let videoLinksByProject: Map<string, ProjectVideoLinkRow[]>;
   let mediaByProject: Map<string, MediaAssetRow[]>;
 
   try {
@@ -379,9 +396,10 @@ export async function getPublishedProjectBySlug(
       throw HttpError.notFound('Project not found.');
     }
 
-    [imagesByProject, videosByProject] = await Promise.all([
+    [imagesByProject, videosByProject, videoLinksByProject] = await Promise.all([
       listProjectImagesByProjectIds(env.DB, [row.id]),
       listProjectVideosByProjectIds(env.DB, [row.id]),
+      listProjectVideoLinksByProjectIds(env.DB, [row.id]),
     ]);
     mediaByProject = await listMediaForProjects(env.DB, [row.id]);
   } catch (error) {
@@ -396,5 +414,6 @@ export async function getPublishedProjectBySlug(
     [...(imagesByProject.get(row.id) ?? []), ...(mediaByProject.get(row.id) ?? []).filter((asset) => asset.media_type === 'image').map((asset) => ({ id: asset.id, project_id: row.id, object_key: asset.id, alt_text: asset.alt_text, mime_type: asset.mime_type, size_bytes: asset.size_bytes, display_order: asset.display_order, is_thumbnail: asset.is_thumbnail, created_at: asset.created_at }))],
     videosByProject.get(row.id) ?? [],
     (mediaByProject.get(row.id) ?? []).filter((asset) => asset.media_type === 'video'),
+    videoLinksByProject.get(row.id) ?? [],
   );
 }

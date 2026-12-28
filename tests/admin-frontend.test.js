@@ -7,13 +7,13 @@ import { mapProjectPayload } from "../src/admin/api/project-payload.js";
 const form = {
   title: "Project", summary: "Summary", description: "Description", purpose: "Purpose", significance: "Significance", category: "Web",
   technologies: ["React", "Cloudflare"], githubUrl: "", liveDemoUrl: "https://example.test", featured: true, displayOrder: "4",
-  slug: "project", status: "published", deletedAt: null, images: [{ id: "image" }], videos: [{ id: "video" }],
+  slug: "project", status: "published", deletedAt: null, images: [{ id: "image" }], videos: [{ id: "video" }], videoLinks: [{ url: "https://youtu.be/demo", title: "Demo" }],
 };
 
 test("create payload maps only backend-supported create fields", () => {
   assert.deepEqual(mapProjectPayload(form, false), {
     title: "Project", summary: "Summary", description: "Description", purpose: "Purpose", significance: "Significance", category: "Web",
-    technologies: ["React", "Cloudflare"], githubUrl: null, liveDemoUrl: "https://example.test", featured: true, displayOrder: 4,
+    technologies: ["React", "Cloudflare"], githubUrl: null, liveDemoUrl: "https://example.test", featured: true, displayOrder: 4, videoLinks: [{ url: "https://youtu.be/demo", title: "Demo" }],
   });
 });
 

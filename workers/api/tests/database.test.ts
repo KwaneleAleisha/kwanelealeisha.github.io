@@ -5,6 +5,7 @@ const EXPECTED_TABLES = [
   'projects',
   'project_images',
   'project_videos',
+  'project_video_links',
   'admin_sessions',
   'oauth_states',
   'login_tickets',
@@ -19,6 +20,7 @@ const EXPECTED_INDEXES = [
   'idx_project_images_project_display_order',
   'idx_project_images_single_thumbnail',
   'idx_project_videos_project_display_order',
+  'idx_project_video_links_project_display_order',
   'idx_admin_sessions_expires_at',
   'idx_admin_sessions_github_user_id',
   'idx_oauth_states_expires_at',
@@ -32,6 +34,7 @@ async function clearTables(): Promise<void> {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM project_images'),
     env.DB.prepare('DELETE FROM project_videos'),
+    env.DB.prepare('DELETE FROM project_video_links'),
     env.DB.prepare('DELETE FROM projects'),
     env.DB.prepare('DELETE FROM admin_sessions'),
     env.DB.prepare('DELETE FROM oauth_states'),
