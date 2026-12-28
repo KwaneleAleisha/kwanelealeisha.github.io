@@ -20,6 +20,8 @@ The development D1 migrations are:
 - `0004_audit_events.sql`
 - `0005_project_soft_delete.sql`
 - `0006_session_csrf_tokens.sql`
+- `0007_media_and_archive.sql`
+- `0008_project_video_links.sql`
 
 ## Scripts
 
@@ -45,8 +47,47 @@ Run from `workers/api/`:
 - Copy `.dev.vars.example` to `.dev.vars` for local environment overrides.
 - `.dev.vars` is gitignored and must never be committed.
 - Never put secrets in `wrangler.jsonc`.
-- The default development configuration uses the development D1 and R2 bindings.
+- The default development configuration uses the development D1 and R2 bindings, Vite's `http://localhost:5173` origin, and the local OAuth callback at `http://localhost:8787/api/v1/auth/github/callback`.
+- The npm scripts use one consistent local persistence directory for D1/R2 and `wrangler dev`. On Windows they use the short system temp path `%TEMP%\kwanele-portfolio-api-local` to avoid SQLite path/open failures in deeply nested repositories; on macOS/Linux they use the project-relative `workers/api/.wrangler/local` directory. Set `KWANELE_LOCAL_PERSIST_TO` to choose another shared directory.
+- Use the npm scripts for both migrations and `wrangler dev`; otherwise the Worker and CLI can open different local databases.
 - Production configuration is not ready for deployment. Do not deploy using the production environment until its resources and secrets have been configured and reviewed.
+
+### Normal local workflow
+
+From the repository root, start the Worker in one terminal:
+
+```bash
+cd workers/api
+npm install
+copy .dev.vars.example .dev.vars # PowerShell: Copy-Item .dev.vars.example .dev.vars
+npm run db:migrate:local
+npm run dev
+```
+
+In a second terminal, start the frontend from the repository root:
+
+```bash
+npm install
+copy .env.example .env.local # PowerShell: Copy-Item .env.example .env.local
+npm run dev
+```
+
+The frontend uses `http://localhost:8787` as its local API origin and Vite runs at `http://localhost:5173`. If port `8787` is already in use, stop the existing local Worker before running `npm run dev`; the script intentionally fails instead of silently changing the OAuth callback port.
+
+To inspect local migration state:
+
+```bash
+cd workers/api
+npm run db:migrate:list:local
+```
+
+If you need to choose a short Windows persistence path explicitly, set it once for both commands:
+
+```powershell
+$env:KWANELE_LOCAL_PERSIST_TO = 'C:\Temp\kwanele-d1-local'
+npm run db:migrate:local
+npm run dev
+```
 
 ## Windows Note (`MAX_PATH`)
 

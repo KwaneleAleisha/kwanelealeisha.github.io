@@ -5,13 +5,13 @@
   "type": "module",
   "description": "Cloudflare Worker API foundation for the Kwanele Aleisha portfolio.",
   "scripts": {
-    "dev": "wrangler dev --local",
+    "dev": "node scripts/local-wrangler.mjs dev --local",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "db:migrate:local": "wrangler d1 migrations apply kwanele-portfolio-db-dev --local",
-    "db:migrate:list:local": "wrangler d1 migrations list kwanele-portfolio-db-dev --local",
+    "db:migrate:local": "node scripts/local-wrangler.mjs d1 migrations apply kwanele-portfolio-db-dev --local",
+    "db:migrate:list:local": "node scripts/local-wrangler.mjs d1 migrations list kwanele-portfolio-db-dev --local",
     "build": "wrangler deploy --dry-run --outdir dist --env=\"\"",
     "validate": "npm run lint && npm run typecheck && npm run test && npm run build"
   },

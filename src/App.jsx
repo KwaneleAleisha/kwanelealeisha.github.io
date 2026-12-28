@@ -20,6 +20,7 @@ import AdminDashboard from "./admin/pages/AdminDashboard";
 import AdminProjects from "./admin/pages/AdminProjects";
 import ProjectForm from "./admin/pages/ProjectForm";
 import PublicProjectDetail from "./components/pages/PublicProjectDetail";
+import PublicProjects from "./components/pages/PublicProjects";
 
 function PublicPortfolio() {
   const appRoot = useRef(null);
@@ -47,6 +48,7 @@ function PublicPortfolio() {
 function App() {
   return <BrowserRouter><AuthProvider><Routes>
     <Route path="/" element={<PublicPortfolio />} />
+    <Route path="/projects" element={<PublicProjects />} />
     <Route path="/projects/:slug" element={<PublicProjectDetail />} />
     <Route path="/admin/login" element={<AdminLogin />} />
     <Route element={<ProtectedRoute />}>

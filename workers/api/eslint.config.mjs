@@ -9,6 +9,7 @@ export default tseslint.config(
       'node_modules/**',
       '.wrangler/**',
       'worker-configuration.d.ts',
+      'scripts/local-wrangler.mjs',
     ],
   },
   js.configs.recommended,

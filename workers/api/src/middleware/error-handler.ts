@@ -55,11 +55,21 @@ export function handleError(
     return applyCorsHeaders(response, cors);
   }
 
+  const diagnosticPayload = env.ENVIRONMENT === 'development' || env.ENVIRONMENT === 'test'
+    ? {
+        errorMessage: error instanceof Error ? error.message : 'Unknown error value.',
+        ...(error instanceof Error && error.stack !== undefined
+          ? { errorStack: error.stack }
+          : {}),
+      }
+    : {};
+
   logError({
     event: 'unhandled_error',
     requestId,
     environment,
     errorName: error instanceof Error ? error.name : 'UnknownError',
+    ...diagnosticPayload,
   });
 
   const response = jsonError(
