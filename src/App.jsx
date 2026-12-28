@@ -4,6 +4,7 @@ import About from "./components/sections/About";
 import Skills from "./components/sections/Skills";
 import ToolBox from "./components/sections/ToolBox";
 import Training from "./components/sections/Training";
+import Projects from "./components/sections/Projects";
 import Contact from "./components/sections/Contact";
 import Footer from "./components/layout/Footer";
 import { site } from "./data/site";
@@ -18,6 +19,7 @@ import AdminLogin from "./admin/pages/AdminLogin";
 import AdminDashboard from "./admin/pages/AdminDashboard";
 import AdminProjects from "./admin/pages/AdminProjects";
 import ProjectForm from "./admin/pages/ProjectForm";
+import MediaLibrary from "./admin/pages/MediaLibrary";
 
 function PublicPortfolio() {
   const appRoot = useRef(null);
@@ -33,6 +35,7 @@ function PublicPortfolio() {
         <Skills />
         <ToolBox />
         <Training />
+        <Projects />
         <Contact />
       </main>
       <Footer />
@@ -52,6 +55,7 @@ function App() {
         <Route path="projects/new" element={<ProjectForm />} />
         <Route path="projects/:id/edit" element={<ProjectForm />} />
         <Route path="trash" element={<AdminProjects trash />} />
+        <Route path="media" element={<MediaLibrary />} />
       </Route>
     </Route>
     <Route path="*" element={<Navigate to="/" replace />} />

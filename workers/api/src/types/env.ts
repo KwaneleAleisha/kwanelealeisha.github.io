@@ -1,6 +1,7 @@
 
 export interface Env {
   readonly DB: D1Database;
+  readonly MEDIA?: R2Bucket;
 
   readonly ENVIRONMENT: string;
   readonly API_VERSION: string;

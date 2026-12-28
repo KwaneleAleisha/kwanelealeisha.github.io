@@ -1,6 +1,6 @@
-export type ProjectStatus = 'draft' | 'published';
+export type ProjectStatus = 'draft' | 'published' | 'archived';
 
-export type VideoProvider = 'google_drive';
+export type VideoProvider = 'google_drive' | 'r2';
 
 export type AuditOutcome = 'success' | 'failure' | 'denied';
 
@@ -24,6 +24,22 @@ export interface ProjectRow {
   readonly published_at: string | null;
   readonly deleted_at: string | null;
   readonly deleted_by: string | null;
+  readonly archived_at?: string | null;
+  readonly archived_by?: string | null;
+}
+
+export interface MediaAssetRow {
+  readonly id: string;
+  readonly object_key: string;
+  readonly original_filename: string;
+  readonly mime_type: string;
+  readonly media_type: 'image' | 'video';
+  readonly size_bytes: number;
+  readonly project_id: string | null;
+  readonly alt_text: string;
+  readonly display_order: number;
+  readonly is_thumbnail: 0 | 1;
+  readonly created_at: string;
 }
 
 export interface ProjectImageRow {

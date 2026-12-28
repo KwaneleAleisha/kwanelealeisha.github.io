@@ -129,9 +129,11 @@ export interface AdminProjectVideo {
 }
 
 export interface AdminProject extends PublicProject {
-  readonly status: 'draft' | 'published';
+  readonly status: 'draft' | 'published' | 'archived';
   readonly deletedAt: string | null;
   readonly deletedBy: string | null;
+  readonly archivedAt: string | null;
+  readonly archivedBy: string | null;
   readonly images: readonly AdminProjectImage[];
   readonly videos: readonly AdminProjectVideo[];
 }

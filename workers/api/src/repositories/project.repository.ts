@@ -35,7 +35,7 @@ const PROJECT_SELECT_COLUMNS = `
   p.technologies_json,
   p.github_url,
   p.live_demo_url,
-  p.status,
+  CASE WHEN p.archived_at IS NOT NULL THEN 'archived' ELSE p.status END AS status,
   p.featured,
   p.display_order,
   p.created_at,
@@ -43,6 +43,8 @@ const PROJECT_SELECT_COLUMNS = `
   p.published_at,
   p.deleted_at,
   p.deleted_by
+  ,p.archived_at
+  ,p.archived_by
 `;
 
 const PROJECT_IMAGE_SELECT_COLUMNS = `
@@ -72,7 +74,7 @@ export interface AdminProjectListParams {
   readonly offset: number;
   readonly includeDeleted: boolean;
   readonly search?: string;
-  readonly status?: 'draft' | 'published';
+  readonly status?: 'draft' | 'published' | 'archived';
   readonly category?: string;
   readonly featured?: boolean;
   readonly sort: 'createdAt' | 'displayOrder' | 'title' | 'featured';
@@ -164,6 +166,7 @@ export async function findPublishedProjectBySlug(
     FROM projects p
     WHERE p.slug = ?
       AND p.status = 'published'
+      AND p.archived_at IS NULL
       AND p.deleted_at IS NULL
     LIMIT 1
   `;
@@ -202,7 +205,7 @@ export async function listAdminProjects(
     bindings.push(pattern, pattern, pattern, pattern, pattern, pattern);
   }
   if (params.status !== undefined) {
-    conditions.push('p.status = ?');
+    conditions.push("CASE WHEN p.archived_at IS NOT NULL THEN 'archived' ELSE p.status END = ?");
     bindings.push(params.status);
   }
   if (params.category !== undefined) {
@@ -235,10 +238,10 @@ export interface AdminProjectStatsRow {
 export async function getAdminProjectStats(db: D1Database): Promise<AdminProjectStatsRow> {
   const row = await db
     .prepare(`SELECT
-      SUM(CASE WHEN deleted_at IS NULL THEN 1 ELSE 0 END) AS total_active_projects,
-      SUM(CASE WHEN deleted_at IS NULL AND status = 'published' THEN 1 ELSE 0 END) AS published_projects,
-      SUM(CASE WHEN deleted_at IS NULL AND status = 'draft' THEN 1 ELSE 0 END) AS draft_projects,
-      SUM(CASE WHEN deleted_at IS NULL AND featured = 1 THEN 1 ELSE 0 END) AS featured_projects,
+      SUM(CASE WHEN deleted_at IS NULL AND archived_at IS NULL THEN 1 ELSE 0 END) AS total_active_projects,
+      SUM(CASE WHEN deleted_at IS NULL AND archived_at IS NULL AND status = 'published' THEN 1 ELSE 0 END) AS published_projects,
+      SUM(CASE WHEN deleted_at IS NULL AND archived_at IS NULL AND status = 'draft' THEN 1 ELSE 0 END) AS draft_projects,
+      SUM(CASE WHEN deleted_at IS NULL AND archived_at IS NULL AND featured = 1 THEN 1 ELSE 0 END) AS featured_projects,
       SUM(CASE WHEN deleted_at IS NOT NULL THEN 1 ELSE 0 END) AS deleted_projects
       FROM projects`)
     .first<AdminProjectStatsRow>();
@@ -260,12 +263,12 @@ export async function insertProjectWithAudit(
     db.prepare(`INSERT INTO projects
       (id, title, slug, summary, description, purpose, significance, category,
        technologies_json, github_url, live_demo_url, status, featured, display_order,
-       created_at, updated_at, published_at, deleted_at, deleted_by)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+       created_at, updated_at, published_at, deleted_at, deleted_by, archived_at, archived_by)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
       .bind(row.id, row.title, row.slug, row.summary, row.description, row.purpose,
         row.significance, row.category, row.technologies_json, row.github_url,
-        row.live_demo_url, row.status, row.featured, row.display_order,
-        row.created_at, row.updated_at, row.published_at, row.deleted_at, row.deleted_by),
+        row.live_demo_url, row.status === 'archived' ? 'draft' : row.status, row.featured, row.display_order,
+        row.created_at, row.updated_at, row.published_at, row.deleted_at, row.deleted_by, row.archived_at, row.archived_by),
     prepareAuditEventInsert(db, audit),
   ]);
 }
@@ -279,7 +282,7 @@ export async function updateProjectWithAudit(
   const allowedColumns = new Set([
     'title', 'slug', 'summary', 'description', 'purpose', 'significance',
     'category', 'technologies_json', 'github_url', 'live_demo_url', 'status',
-    'featured', 'display_order', 'updated_at', 'published_at', 'deleted_at', 'deleted_by',
+    'featured', 'display_order', 'updated_at', 'published_at', 'deleted_at', 'deleted_by', 'archived_at', 'archived_by',
   ]);
   const entries = Object.entries(updates).filter(([column]) => allowedColumns.has(column));
   const assignments = entries.map(([column]) => `${column} = ?`);
@@ -308,6 +311,31 @@ export async function restoreProjectWithAudit(
     prepareConditionalAuditEventInsert(db, audit, id, updatedAt),
   ]);
   return result[0]?.meta.changes === 1;
+}
+
+export async function permanentlyDeleteProject(
+  db: D1Database,
+  id: string,
+  mediaAssetIds: readonly string[],
+  audit: AdminAuditEventRow,
+): Promise<boolean> {
+  const mediaDelete = mediaAssetIds.length === 0
+    ? db.prepare('SELECT 1').bind()
+    : db.prepare(`DELETE FROM media_assets
+        WHERE id IN (${buildPlaceholders(mediaAssetIds.length)})
+          AND project_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM projects WHERE id = ?)`)
+      .bind(...mediaAssetIds, id);
+  const result = await db.batch([
+    db.prepare('DELETE FROM projects WHERE id = ? AND deleted_at IS NOT NULL').bind(id),
+    db.prepare(`INSERT INTO admin_audit_events
+      (id, github_user_id, action, resource_type, resource_id, outcome, created_at, metadata_json)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?
+      WHERE changes() = 1`)
+      .bind(audit.id, audit.github_user_id, audit.action, audit.resource_type, audit.resource_id, audit.outcome, audit.created_at, audit.metadata_json),
+    mediaDelete,
+  ]);
+  return (result[0]?.meta.changes ?? 0) > 0;
 }
 
 export async function listProjectImagesByProjectIds(

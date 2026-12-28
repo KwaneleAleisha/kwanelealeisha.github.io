@@ -5,6 +5,7 @@ import {
   listAdminProjects,
   listProjectImagesByProjectIds,
   listProjectVideosByProjectIds,
+  permanentlyDeleteProject,
   restoreProjectWithAudit,
   updateProjectWithAudit,
   type AdminProjectListParams,
@@ -29,6 +30,7 @@ import { HttpError } from '../utils/http-error';
 import { generateId } from '../utils/ids';
 import { nowUtcIso } from '../utils/timestamps';
 import { buildPublicMediaUrl, parseTechnologiesJson } from './project.service';
+import { listMediaForProjects } from '../repositories/media.repository';
 
 const MAX_TEXT_LENGTH = 10_000;
 const MAX_TITLE_LENGTH = 300;
@@ -133,7 +135,7 @@ function orderValue(body: Record<string, unknown>, fallback: number): number {
 function statusValue(body: Record<string, unknown>, fallback: ProjectStatus): ProjectStatus {
   const value = body.status;
   if (value === undefined) return fallback;
-  if (value !== 'draft' && value !== 'published') throw HttpError.badRequest('Invalid project status.', [{ field: 'status', message: 'Must be draft or published.' }]);
+  if (value !== 'draft' && value !== 'published' && value !== 'archived') throw HttpError.badRequest('Invalid project status.', [{ field: 'status', message: 'Must be draft, published, or archived.' }]);
   return value;
 }
 
@@ -164,7 +166,7 @@ function mapVideo(row: ProjectVideoRow): AdminProjectVideo {
 }
 function mapProject(row: ProjectRow, images: readonly ProjectImageRow[], videos: readonly ProjectVideoRow[]): AdminProject {
   const mappedImages = images.map(mapImage);
-  return { id: row.id, title: row.title, slug: row.slug, summary: row.summary, description: row.description, purpose: row.purpose, significance: row.significance, category: row.category, technologies: parseTechnologiesJson(row.technologies_json), githubUrl: row.github_url, liveDemoUrl: row.live_demo_url, status: row.status, featured: row.featured === 1, displayOrder: row.display_order, thumbnail: mappedImages.find((image) => image.isThumbnail) ?? null, images: mappedImages, videos: videos.map(mapVideo), createdAt: row.created_at, updatedAt: row.updated_at, publishedAt: row.published_at, deletedAt: row.deleted_at, deletedBy: row.deleted_by };
+  return { id: row.id, title: row.title, slug: row.slug, summary: row.summary, description: row.description, purpose: row.purpose, significance: row.significance, category: row.category, technologies: parseTechnologiesJson(row.technologies_json), githubUrl: row.github_url, liveDemoUrl: row.live_demo_url, status: row.status, featured: row.featured === 1, displayOrder: row.display_order, thumbnail: mappedImages.find((image) => image.isThumbnail) ?? null, images: mappedImages, videos: videos.map(mapVideo), createdAt: row.created_at, updatedAt: row.updated_at, publishedAt: row.published_at, deletedAt: row.deleted_at, deletedBy: row.deleted_by, archivedAt: row.archived_at ?? null, archivedBy: row.archived_by ?? null };
 }
 
 async function loadProject(env: Env, id: string, includeDeleted = false): Promise<AdminProject> {
@@ -187,8 +189,8 @@ function parseListParams(searchParams: URLSearchParams): AdminProjectListParams 
   const direction = (searchParams.get('order') ?? 'desc').toLowerCase();
   if (direction !== 'asc' && direction !== 'desc') details.push({ field: 'order', message: 'Must be asc or desc.' });
   const rawStatus = searchParams.get('status');
-  const status: 'draft' | 'published' | undefined = rawStatus === 'draft' || rawStatus === 'published' ? rawStatus : undefined;
-  if (rawStatus !== null && status === undefined) details.push({ field: 'status', message: 'Must be draft or published.' });
+  const status: 'draft' | 'published' | 'archived' | undefined = rawStatus === 'draft' || rawStatus === 'published' || rawStatus === 'archived' ? rawStatus : undefined;
+  if (rawStatus !== null && status === undefined) details.push({ field: 'status', message: 'Must be draft, published, or archived.' });
   const featured = searchParams.get('featured');
   let featuredValue: boolean | undefined;
   if (featured !== null) {
@@ -208,6 +210,25 @@ function parseListParams(searchParams: URLSearchParams): AdminProjectListParams 
   if (category !== undefined && category.length > MAX_CATEGORY_LENGTH) details.push({ field: 'category', message: 'Category is too long.' });
   if (details.length > 0) throw HttpError.badRequest('Invalid query parameters.', details);
   return { limit, offset, includeDeleted, sort: sort as AdminProjectListParams['sort'], direction: direction as AdminProjectListParams['direction'], ...(search ? { search } : {}), ...(category ? { category } : {}), ...(status ? { status } : {}), ...(featuredValue !== undefined ? { featured: featuredValue } : {}) };
+}
+
+export async function archiveAdminProject(env: Env, githubUserId: string, id: string): Promise<AdminProject> {
+  const existing = await findAdminProjectById(env.DB, id);
+  if (existing === null) throw HttpError.notFound('Project not found.');
+  const now = nowUtcIso();
+  const ok = await updateProjectWithAudit(env.DB, id, { archived_at: now, archived_by: githubUserId, updated_at: now }, audit(githubUserId, 'project.archived', id, {}));
+  if (!ok) throw HttpError.notFound('Project not found.');
+  return loadProject(env, id);
+}
+
+export async function restoreArchivedProject(env: Env, githubUserId: string, id: string): Promise<AdminProject> {
+  const existing = await findAdminProjectById(env.DB, id);
+  if (existing === null) throw HttpError.notFound('Project not found.');
+  if (existing.status !== 'archived') throw HttpError.conflict('Project is not archived.');
+  const now = nowUtcIso();
+  const ok = await updateProjectWithAudit(env.DB, id, { archived_at: null, archived_by: null, updated_at: now }, audit(githubUserId, 'project.unarchived', id, {}));
+  if (!ok) throw HttpError.notFound('Project not found.');
+  return loadProject(env, id);
 }
 
 export async function listAdminProjectData(env: Env, searchParams: URLSearchParams): Promise<AdminProjectsListData> {
@@ -256,7 +277,7 @@ function buildInput(body: Record<string, unknown>, existing?: ProjectRow): Proje
 }
 
 function projectRowFromInput(input: ProjectInput, id: string, slug: string, createdAt: string): ProjectRow {
-  return { id, title: input.title, slug, summary: input.summary, description: input.description, purpose: input.purpose, significance: input.significance, category: input.category, technologies_json: JSON.stringify(input.technologies), github_url: input.githubUrl, live_demo_url: input.liveDemoUrl, status: input.status, featured: input.featured ? 1 : 0, display_order: input.displayOrder, created_at: createdAt, updated_at: createdAt, published_at: input.status === 'published' ? createdAt : null, deleted_at: null, deleted_by: null };
+  return { id, title: input.title, slug, summary: input.summary, description: input.description, purpose: input.purpose, significance: input.significance, category: input.category, technologies_json: JSON.stringify(input.technologies), github_url: input.githubUrl, live_demo_url: input.liveDemoUrl, status: input.status, featured: input.featured ? 1 : 0, display_order: input.displayOrder, created_at: createdAt, updated_at: createdAt, published_at: input.status === 'published' ? createdAt : null, deleted_at: null, deleted_by: null, archived_at: input.status === 'archived' ? createdAt : null, archived_by: input.status === 'archived' ? '' : null };
 }
 
 function isUniqueError(error: unknown): boolean { return error instanceof Error && /unique|constraint/i.test(error.message); }
@@ -303,6 +324,7 @@ function assertPublishable(row: ProjectRow): void {
 export async function changeProjectPublication(env: Env, githubUserId: string, id: string, publish: boolean): Promise<AdminProject> {
   const existing = await findAdminProjectById(env.DB, id);
   if (existing === null) throw HttpError.notFound('Project not found.');
+  if (existing.archived_at !== null) throw HttpError.conflict('Unarchive the project before changing publication status.');
   if (publish) assertPublishable(existing);
   if ((publish && existing.status === 'published') || (!publish && existing.status === 'draft')) return loadProject(env, id);
   const now = nowUtcIso();
@@ -332,6 +354,24 @@ export async function restoreAdminProject(env: Env, githubUserId: string, id: st
   );
   if (!restored) throw HttpError.notFound('Project not found.');
   return loadProject(env, id);
+}
+
+export async function permanentlyDeleteAdminProject(env: Env, githubUserId: string, id: string): Promise<void> {
+  const existing = await findAdminProjectById(env.DB, id, true);
+  if (existing === null || existing.deleted_at === null) throw HttpError.notFound('Project not found in trash.');
+  const [mediaAssets, legacyImages] = await Promise.all([
+    listMediaForProjects(env.DB, [id]),
+    listProjectImagesByProjectIds(env.DB, [id]),
+  ]);
+  const assets = mediaAssets.get(id) ?? [];
+  const objectKeys = [
+    ...assets.map((asset) => asset.object_key),
+    ...(legacyImages.get(id) ?? []).map((image) => image.object_key),
+  ];
+  const deleted = await permanentlyDeleteProject(env.DB, id, assets.map((asset) => asset.id), audit(githubUserId, 'project.permanently_deleted', id, {}));
+  if (!deleted) throw HttpError.notFound('Project not found in trash.');
+  const media = env.MEDIA;
+  if (media) await Promise.all(objectKeys.map((objectKey) => media.delete(objectKey)));
 }
 
 export async function parseAdminProjectBody(request: Request): Promise<Record<string, unknown>> { return readBody(request); }

@@ -49,7 +49,7 @@ export async function apiRequest(path, options = {}) {
 
   const method = (options.method || "GET").toUpperCase();
   const headers = new Headers(options.headers);
-  if (options.body !== undefined) headers.set("Content-Type", "application/json");
+  if (options.body !== undefined && !(options.body instanceof FormData)) headers.set("Content-Type", "application/json");
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
     const csrfToken = getCsrfToken();
     if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
@@ -97,4 +97,14 @@ export const projectsApi = {
   unpublish: (id) => apiRequest(`/admin/projects/${encodeURIComponent(id)}/unpublish`, { method: "POST", body: JSON.stringify({}) }),
   remove: (id) => apiRequest(`/admin/projects/${encodeURIComponent(id)}`, { method: "DELETE" }),
   restore: (id) => apiRequest(`/admin/projects/${encodeURIComponent(id)}/restore`, { method: "POST", body: JSON.stringify({}) }),
+  archive: (id) => apiRequest(`/admin/projects/${encodeURIComponent(id)}/archive`, { method: "POST", body: JSON.stringify({}) }),
+  unarchive: (id) => apiRequest(`/admin/projects/${encodeURIComponent(id)}/unarchive`, { method: "POST", body: JSON.stringify({}) }),
+  permanentDelete: (id) => apiRequest(`/admin/projects/${encodeURIComponent(id)}/permanent`, { method: "DELETE" }),
+};
+
+export const mediaApi = {
+  list: (params = {}) => apiRequest(`/admin/media?${new URLSearchParams(params).toString()}`),
+  upload: (formData) => apiRequest('/admin/media', { method: 'POST', body: formData }),
+  associate: (id, data) => apiRequest(`/admin/media/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  remove: (id) => apiRequest(`/admin/media/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 };
