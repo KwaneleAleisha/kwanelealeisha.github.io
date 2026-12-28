@@ -1,5 +1,5 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { FiArchive, FiBarChart2, FiFolder, FiLogOut, FiMenu, FiPlus } from "react-icons/fi";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { FiArchive, FiArrowUpRight, FiBarChart2, FiFolder, FiLogOut, FiMenu, FiPlus } from "react-icons/fi";
 import { useState } from "react";
 import { useAuth } from "../auth/auth-context";
 
@@ -55,10 +55,15 @@ export default function AdminLayout() {
       </aside>
       {open && <button className="admin-sidebar-backdrop" aria-label="Close navigation" onClick={() => setOpen(false)} />}
       <div className="admin-content-shell">
-        <header className="admin-mobile-header">
-          <button type="button" className="admin-icon-button" onClick={() => setOpen(true)} aria-label="Open navigation"><FiMenu /></button>
-          <span className="admin-mobile-title">Admin workspace</span>
-          <button type="button" className="admin-icon-button" onClick={handleLogout} aria-label="Log out"><FiLogOut /></button>
+        <header className="admin-topbar">
+          <div className="admin-topbar__identity">
+            <button type="button" className="admin-icon-button admin-topbar__menu" onClick={() => setOpen(true)} aria-label="Open navigation"><FiMenu /></button>
+            <div><span className="admin-topbar__label">Portfolio workspace</span><strong>Content studio</strong></div>
+          </div>
+          <div className="admin-topbar__actions">
+            <Link to="/" className="admin-visit-site"><FiArrowUpRight aria-hidden="true" /> Visit public site</Link>
+            <button type="button" className="admin-topbar__logout" onClick={handleLogout}><FiLogOut aria-hidden="true" /> <span>Log out</span></button>
+          </div>
         </header>
         <main className="admin-main"><Outlet /></main>
       </div>
