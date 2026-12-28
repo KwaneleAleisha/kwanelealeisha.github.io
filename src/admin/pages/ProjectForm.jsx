@@ -27,7 +27,7 @@ export default function ProjectForm() {
   const [mediaItems, setMediaItems] = useState([]);
   const [selectedMedia, setSelectedMedia] = useState([]);
   const readOnly = editing && Boolean(form.deletedAt);
-  useEffect(() => { let active = true; Promise.all([editing ? projectsApi.get(id) : Promise.resolve(null), mediaApi.list()]).then(([project, media]) => { if (!active) return; if (project) setForm(toForm(project)); setMediaItems(media); setSelectedMedia(media.filter((item) => item.project_id === id).sort((a, b) => a.display_order - b.display_order)); }).catch((error) => active && setState({ status: "error", error: error.message })); return () => { active = false; }; }, [editing, id]);
+  useEffect(() => { let active = true; Promise.all([editing ? projectsApi.get(id) : Promise.resolve(null), mediaApi.list()]).then(([project, media]) => { if (!active) return; if (project) setForm(toForm(project)); setMediaItems(media); setSelectedMedia(media.filter((item) => item.project_id === id).sort((a, b) => a.display_order - b.display_order)); setState({ status: "ready", error: "" }); }).catch((error) => active && setState({ status: "error", error: error.message })); return () => { active = false; }; }, [editing, id]);
   function update(field, value) { setForm((current) => ({ ...current, [field]: value })); }
   function addTechnology(event) { event.preventDefault(); const value = technology.trim(); if (!value || form.technologies.includes(value)) return; update("technologies", [...form.technologies, value]); setTechnology(""); }
   function removeTechnology(value) { update("technologies", form.technologies.filter((item) => item !== value)); }
