@@ -1,12 +1,11 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { FiArchive, FiBarChart2, FiFolder, FiLogOut, FiMenu, FiPlus, FiImage } from "react-icons/fi";
+import { FiArchive, FiBarChart2, FiFolder, FiLogOut, FiMenu, FiPlus } from "react-icons/fi";
 import { useState } from "react";
 import { useAuth } from "../auth/auth-context";
 
 const links = [
   { to: "/admin", label: "Overview", icon: FiBarChart2, end: true },
   { to: "/admin/projects", label: "Projects", icon: FiFolder },
-  { to: "/admin/media", label: "Media", icon: FiImage },
   { to: "/admin/trash", label: "Trash", icon: FiArchive },
 ];
 

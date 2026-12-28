@@ -16,7 +16,7 @@ export const site = {
   about: "I’m a graduate of IT Support Services at Nelson Mandela University, where I built a foundation in computer systems, networking, cybersecurity, databases and systems analysis. I’ve worked with troubleshooting, network configuration, SQL and data analysis tools. As Deputy Secretary of the NMU Geekulcha Student Society, I also supported administration and student collaboration. I’m looking to apply what I’ve learned while continuing to develop practical experience.",
   careerFocus: "Open to graduate and entry-level roles in IT support, technical support, network administration, network support, systems administration, IT operations and entry-level cybersecurity.",
   copy: {
-    nav: ["About", "Skills", "Tool Box", "Training", "Contact"],
+    nav: ["About", "Skills", "Tool Box", "Training", "Projects", "Contact"],
     getInTouch: "Get in touch",
     skipToContent: "Skip to content",
     heroAction: "See my training",

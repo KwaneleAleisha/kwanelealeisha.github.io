@@ -5,6 +5,7 @@ import {
   listAdminProjects,
   listProjectImagesByProjectIds,
   listProjectVideosByProjectIds,
+  listProjectVideoLinksByProjectIds,
   permanentlyDeleteProject,
   restoreProjectWithAudit,
   updateProjectWithAudit,
@@ -24,6 +25,7 @@ import type {
   ProjectRow,
   ProjectStatus,
   ProjectVideoRow,
+  ProjectVideoLinkRow,
 } from '../types/database';
 import type { Env } from '../types/env';
 import { HttpError } from '../utils/http-error';
@@ -42,6 +44,7 @@ const MAX_SLUG_LENGTH = 120;
 const ALLOWED_CREATE_FIELDS = new Set([
   'title', 'summary', 'description', 'purpose', 'significance', 'category',
   'technologies', 'githubUrl', 'liveDemoUrl', 'featured', 'displayOrder', 'status',
+  'videoLinks',
 ]);
 const ALLOWED_UPDATE_FIELDS = new Set([
   ...ALLOWED_CREATE_FIELDS,
@@ -61,6 +64,15 @@ interface ProjectInput {
   readonly featured: boolean;
   readonly displayOrder: number;
   readonly status: ProjectStatus;
+  readonly videoLinks: readonly ProjectVideoLinkInput[];
+}
+
+interface ProjectVideoLinkInput {
+  readonly provider: 'youtube' | 'vimeo';
+  readonly videoUrl: string;
+  readonly videoId: string;
+  readonly embedUrl: string;
+  readonly title: string | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -107,6 +119,34 @@ function optionalUrl(body: Record<string, unknown>, field: string): string | nul
     throw HttpError.badRequest('Invalid project URL.', [{ field, message: 'Must be a valid HTTP or HTTPS URL.' }]);
   }
   return value.trim();
+}
+
+function parseVideoLink(value: unknown, index: number): ProjectVideoLinkInput {
+  if (!isRecord(value) || typeof value.url !== 'string' || value.url.trim().length === 0) {
+    throw HttpError.badRequest('Invalid video links.', [{ field: `videoLinks.${String(index)}.url`, message: 'Must be a YouTube or Vimeo URL.' }]);
+  }
+  const rawUrl = value.url.trim();
+  let parsed: URL;
+  try { parsed = new URL(rawUrl); } catch { throw HttpError.badRequest('Invalid video links.', [{ field: `videoLinks.${String(index)}.url`, message: 'Must be a valid URL.' }]); }
+  if (parsed.protocol !== 'https:') throw HttpError.badRequest('Invalid video links.', [{ field: `videoLinks.${String(index)}.url`, message: 'Must use HTTPS.' }]);
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '');
+  if (host !== 'youtu.be' && host !== 'youtube.com' && host !== 'm.youtube.com' && host !== 'vimeo.com') throw HttpError.badRequest('Invalid video links.', [{ field: `videoLinks.${String(index)}.url`, message: 'Only YouTube and Vimeo links are supported.' }]);
+  const provider: 'youtube' | 'vimeo' = host === 'vimeo.com' ? 'vimeo' : 'youtube';
+  const videoId = host === 'youtu.be'
+    ? parsed.pathname.split('/').filter(Boolean).find((part) => part.length > 0) ?? ''
+    : host === 'youtube.com' || host === 'm.youtube.com'
+      ? parsed.searchParams.get('v') ?? (/^\/shorts\/([^/]+)/.exec(parsed.pathname)?.[1] ?? /^\/embed\/([^/]+)/.exec(parsed.pathname)?.[1] ?? '')
+      : parsed.pathname.split('/').filter(Boolean).find((part) => /^\d+$/.test(part)) ?? '';
+  if (!/^[A-Za-z0-9_-]+$/.test(videoId)) throw HttpError.badRequest('Invalid video links.', [{ field: `videoLinks.${String(index)}.url`, message: 'The video identifier is invalid.' }]);
+  const title = value.title === undefined || value.title === null || value.title === '' ? null : typeof value.title === 'string' && value.title.trim().length <= 200 ? value.title.trim() : null;
+  if (value.title !== undefined && value.title !== null && value.title !== '' && title === null) throw HttpError.badRequest('Invalid video links.', [{ field: `videoLinks.${String(index)}.title`, message: 'Must be at most 200 characters.' }]);
+  return { provider, videoUrl: rawUrl, videoId, embedUrl: provider === 'youtube' ? `https://www.youtube-nocookie.com/embed/${videoId}` : `https://player.vimeo.com/video/${videoId}`, title };
+}
+
+function videoLinksValue(body: Record<string, unknown>, existing?: readonly ProjectVideoLinkInput[]): readonly ProjectVideoLinkInput[] {
+  if (body.videoLinks === undefined) return existing ?? [];
+  if (!Array.isArray(body.videoLinks)) throw HttpError.badRequest('Invalid video links.', [{ field: 'videoLinks', message: 'Must be an array.' }]);
+  return body.videoLinks.map((value, index) => parseVideoLink(value, index));
 }
 
 function technologiesValue(body: Record<string, unknown>, required: boolean): readonly string[] {
@@ -164,16 +204,19 @@ function mapImage(row: ProjectImageRow): AdminProjectImage {
 function mapVideo(row: ProjectVideoRow): AdminProjectVideo {
   return { id: row.id, provider: row.provider, embedUrl: row.embed_url, title: row.title, displayOrder: row.display_order, createdAt: row.created_at };
 }
-function mapProject(row: ProjectRow, images: readonly ProjectImageRow[], videos: readonly ProjectVideoRow[]): AdminProject {
+function mapVideoLink(row: ProjectVideoLinkRow): AdminProjectVideo {
+  return { id: row.id, provider: row.provider, url: row.video_url, embedUrl: row.embed_url, title: row.title, displayOrder: row.display_order, createdAt: row.created_at };
+}
+function mapProject(row: ProjectRow, images: readonly ProjectImageRow[], videos: readonly ProjectVideoRow[], videoLinks: readonly ProjectVideoLinkRow[] = []): AdminProject {
   const mappedImages = images.map(mapImage);
-  return { id: row.id, title: row.title, slug: row.slug, summary: row.summary, description: row.description, purpose: row.purpose, significance: row.significance, category: row.category, technologies: parseTechnologiesJson(row.technologies_json), githubUrl: row.github_url, liveDemoUrl: row.live_demo_url, status: row.status, featured: row.featured === 1, displayOrder: row.display_order, thumbnail: mappedImages.find((image) => image.isThumbnail) ?? null, images: mappedImages, videos: videos.map(mapVideo), createdAt: row.created_at, updatedAt: row.updated_at, publishedAt: row.published_at, deletedAt: row.deleted_at, deletedBy: row.deleted_by, archivedAt: row.archived_at ?? null, archivedBy: row.archived_by ?? null };
+  return { id: row.id, title: row.title, slug: row.slug, summary: row.summary, description: row.description, purpose: row.purpose, significance: row.significance, category: row.category, technologies: parseTechnologiesJson(row.technologies_json), githubUrl: row.github_url, liveDemoUrl: row.live_demo_url, status: row.status, featured: row.featured === 1, displayOrder: row.display_order, thumbnail: mappedImages.find((image) => image.isThumbnail) ?? null, images: mappedImages, videos: [...videos.map(mapVideo), ...videoLinks.map(mapVideoLink)].sort((left, right) => left.displayOrder - right.displayOrder), createdAt: row.created_at, updatedAt: row.updated_at, publishedAt: row.published_at, deletedAt: row.deleted_at, deletedBy: row.deleted_by, archivedAt: row.archived_at ?? null, archivedBy: row.archived_by ?? null };
 }
 
 async function loadProject(env: Env, id: string, includeDeleted = false): Promise<AdminProject> {
   const row = await findAdminProjectById(env.DB, id, includeDeleted);
   if (row === null) throw HttpError.notFound('Project not found.');
-  const [images, videos] = await Promise.all([listProjectImagesByProjectIds(env.DB, [id]), listProjectVideosByProjectIds(env.DB, [id])]);
-  return mapProject(row, images.get(id) ?? [], videos.get(id) ?? []);
+  const [images, videos, videoLinks] = await Promise.all([listProjectImagesByProjectIds(env.DB, [id]), listProjectVideosByProjectIds(env.DB, [id]), listProjectVideoLinksByProjectIds(env.DB, [id])]);
+  return mapProject(row, images.get(id) ?? [], videos.get(id) ?? [], videoLinks.get(id) ?? []);
 }
 
 function parseListParams(searchParams: URLSearchParams): AdminProjectListParams {
@@ -236,8 +279,8 @@ export async function listAdminProjectData(env: Env, searchParams: URLSearchPara
   const rows = await listAdminProjects(env.DB, params);
   const hasMore = rows.length > params.limit;
   const page = hasMore ? rows.slice(0, params.limit) : rows;
-  const [images, videos] = await Promise.all([listProjectImagesByProjectIds(env.DB, page.map((row) => row.id)), listProjectVideosByProjectIds(env.DB, page.map((row) => row.id))]);
-  return { items: page.map((row) => mapProject(row, images.get(row.id) ?? [], videos.get(row.id) ?? [])), pagination: { limit: params.limit, offset: params.offset, hasMore } };
+  const [images, videos, videoLinks] = await Promise.all([listProjectImagesByProjectIds(env.DB, page.map((row) => row.id)), listProjectVideosByProjectIds(env.DB, page.map((row) => row.id)), listProjectVideoLinksByProjectIds(env.DB, page.map((row) => row.id))]);
+  return { items: page.map((row) => mapProject(row, images.get(row.id) ?? [], videos.get(row.id) ?? [], videoLinks.get(row.id) ?? [])), pagination: { limit: params.limit, offset: params.offset, hasMore } };
 }
 
 export async function getAdminProjectStatsData(env: Env): Promise<AdminProjectStatsData> {
@@ -253,7 +296,7 @@ export async function getAdminProjectStatsData(env: Env): Promise<AdminProjectSt
 
 export async function getAdminProject(env: Env, id: string): Promise<AdminProject> { return loadProject(env, id, true); }
 
-function buildInput(body: Record<string, unknown>, existing?: ProjectRow): ProjectInput {
+function buildInput(body: Record<string, unknown>, existing?: ProjectRow, existingVideoLinks: readonly ProjectVideoLinkInput[] = []): ProjectInput {
   const title = textValue(body, 'title', existing === undefined, MAX_TITLE_LENGTH);
   const summary = textValue(body, 'summary', existing === undefined, MAX_TEXT_LENGTH);
   const description = textValue(body, 'description', existing === undefined, MAX_TEXT_LENGTH);
@@ -273,11 +316,20 @@ function buildInput(body: Record<string, unknown>, existing?: ProjectRow): Proje
     featured: booleanValue(body, 'featured', existing?.featured === 1),
     displayOrder: orderValue(body, existing?.display_order ?? 0),
     status: statusValue(body, existing?.status ?? 'draft'),
+    videoLinks: videoLinksValue(body, existing === undefined ? undefined : existingVideoLinks),
   };
 }
 
 function projectRowFromInput(input: ProjectInput, id: string, slug: string, createdAt: string): ProjectRow {
   return { id, title: input.title, slug, summary: input.summary, description: input.description, purpose: input.purpose, significance: input.significance, category: input.category, technologies_json: JSON.stringify(input.technologies), github_url: input.githubUrl, live_demo_url: input.liveDemoUrl, status: input.status, featured: input.featured ? 1 : 0, display_order: input.displayOrder, created_at: createdAt, updated_at: createdAt, published_at: input.status === 'published' ? createdAt : null, deleted_at: null, deleted_by: null, archived_at: input.status === 'archived' ? createdAt : null, archived_by: input.status === 'archived' ? '' : null };
+}
+
+function videoLinkRows(projectId: string, links: readonly ProjectVideoLinkInput[], createdAt: string): readonly ProjectVideoLinkRow[] {
+  return links.map((link, index) => ({ id: generateId(), project_id: projectId, provider: link.provider, video_url: link.videoUrl, video_id: link.videoId, embed_url: link.embedUrl, title: link.title, display_order: index, created_at: createdAt }));
+}
+
+function videoLinkInputs(rows: readonly ProjectVideoLinkRow[]): readonly ProjectVideoLinkInput[] {
+  return rows.map((row) => ({ provider: row.provider, videoUrl: row.video_url, videoId: row.video_id, embedUrl: row.embed_url, title: row.title }));
 }
 
 function isUniqueError(error: unknown): boolean { return error instanceof Error && /unique|constraint/i.test(error.message); }
@@ -287,10 +339,11 @@ export async function createAdminProject(env: Env, githubUserId: string, body: R
   const input = buildInput(body);
   const now = nowUtcIso();
   const row = projectRowFromInput(input, generateId(), slugify(input.title), now);
+  const links = videoLinkRows(row.id, input.videoLinks, now);
   if (row.status === 'published') assertPublishable(row);
-  try { await insertProjectWithAudit(env.DB, row, audit(githubUserId, 'project.created', row.id, { status: row.status })); }
+  try { await insertProjectWithAudit(env.DB, row, audit(githubUserId, 'project.created', row.id, { status: row.status }), links); }
   catch (error) { if (isUniqueError(error)) throw HttpError.conflict('A project with this slug already exists.'); throw error; }
-  return mapProject(row, [], []);
+  return mapProject(row, [], [], links);
 }
 
 export async function updateAdminProject(env: Env, githubUserId: string, id: string, body: Record<string, unknown>): Promise<AdminProject> {
@@ -299,7 +352,8 @@ export async function updateAdminProject(env: Env, githubUserId: string, id: str
   if ('status' in body) throw HttpError.badRequest('Use the publish or unpublish endpoint to change project status.');
   const existing = await findAdminProjectById(env.DB, id);
   if (existing === null) throw HttpError.notFound('Project not found.');
-  const input = buildInput(body, existing);
+  const existingVideoLinks = (await listProjectVideoLinksByProjectIds(env.DB, [id])).get(id) ?? [];
+  const input = buildInput(body, existing, videoLinkInputs(existingVideoLinks));
   if (body.slug !== undefined && typeof body.slug !== 'string') throw HttpError.badRequest('Invalid slug.', [{ field: 'slug', message: 'Must be a string.' }]);
   const slug = body.slug === undefined ? ('title' in body ? slugify(input.title) : existing.slug) : validSlug(body.slug);
   const updates: Record<string, string | number | null> = {};
@@ -311,7 +365,12 @@ export async function updateAdminProject(env: Env, githubUserId: string, id: str
   if ('displayOrder' in body) updates.display_order = input.displayOrder;
   if ('title' in body || 'slug' in body) updates.slug = slug;
   updates.updated_at = nowUtcIso();
-  try { if (!(await updateProjectWithAudit(env.DB, id, updates, audit(githubUserId, 'project.updated', id, { fields: Object.keys(updates).filter((field) => field !== 'updated_at') })))) throw HttpError.notFound('Project not found.'); }
+  const updatedAt = updates.updated_at;
+  const nextVideoLinks = body.videoLinks === undefined ? undefined : videoLinkRows(id, input.videoLinks, updatedAt);
+  try {
+    const updated = await updateProjectWithAudit(env.DB, id, updates, audit(githubUserId, 'project.updated', id, { fields: Object.keys(updates).filter((field) => field !== 'updated_at') }), nextVideoLinks);
+    if (!updated) throw HttpError.notFound('Project not found.');
+  }
   catch (error) { if (error instanceof HttpError) throw error; if (isUniqueError(error)) throw HttpError.conflict('A project with this slug already exists.'); throw error; }
   return loadProject(env, id);
 }
