@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { FiArrowUpRight, FiMenu, FiX } from "react-icons/fi";
 import { site } from "../../data/site";
+import { useAuth } from "../../admin/auth/auth-context";
 
 const navigation = site.copy.nav.map((label) => ({
   label,
@@ -9,6 +10,8 @@ const navigation = site.copy.nav.map((label) => ({
 
 export default function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
+  const { status } = useAuth();
+  const isAuthenticated = status === "authenticated";
 
   return (
     <header className="glass-navbar sticky top-0 z-50">
@@ -42,6 +45,8 @@ export default function Navbar() {
           <FiArrowUpRight aria-hidden="true" size={15} />
         </a>
 
+        {isAuthenticated && <a href="/admin" className="navbar-dashboard hidden lg:inline-flex">Dashboard <FiArrowUpRight aria-hidden="true" size={15} /></a>}
+
         <button
           type="button"
           onClick={() => setIsOpen((open) => !open)}
@@ -66,6 +71,7 @@ export default function Navbar() {
                 {item.label}
               </a>
             ))}
+            {isAuthenticated && <a href="/admin" onClick={() => setIsOpen(false)} className="navbar-dashboard-mobile inline-flex min-h-12 items-center justify-between rounded-xl px-4 text-sm font-semibold">Dashboard <FiArrowUpRight aria-hidden="true" /></a>}
           </div>
         </div>
       )}

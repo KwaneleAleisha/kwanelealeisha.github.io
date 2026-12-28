@@ -63,8 +63,8 @@ export default function PublicProjectDetail() {
         </div>
       </header>
       <main className="mx-auto max-w-[1180px] px-6 py-12 md:px-10 md:py-20">
-        <div className="public-project-intro">
-          <div>
+        <section className={`public-project-hero ${primaryImage ? "" : "public-project-hero--fallback"}`} style={{ "--project-hero-image": primaryImage ? `url("${resolveMediaUrl(primaryImage.url)}")` : "none" }}>
+          <div className="public-project-hero__content">
             <p className="section-kicker">{project.featured ? "FEATURED PROJECT" : "PROJECT DETAIL"}</p>
             <h1 className="public-project-title">{project.title}</h1>
             <p className="public-project-summary">{project.summary}</p>
@@ -74,8 +74,8 @@ export default function PublicProjectDetail() {
               {project.liveDemoUrl && <a href={project.liveDemoUrl} target="_blank" rel="noreferrer" className="button-primary">View live demo <FiArrowUpRight aria-hidden="true" /></a>}
             </div>
           </div>
-          {primaryImage && <img className="public-project-hero-image" src={resolveMediaUrl(primaryImage.url)} alt={primaryImage.altText || project.title} />}
-        </div>
+          <div className="public-project-hero__meta"><span>{project.category || "Portfolio project"}</span><span>{images.length} image{images.length === 1 ? "" : "s"} · {project.videos?.length || 0} video{project.videos?.length === 1 ? "" : "s"}</span></div>
+        </section>
 
         <div className="public-project-copy-grid">
           <article><h2>About the project</h2><p>{project.description}</p></article>
