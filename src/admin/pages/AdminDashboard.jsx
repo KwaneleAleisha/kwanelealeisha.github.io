@@ -38,7 +38,7 @@ export default function AdminDashboard() {
       <section className="admin-dashboard-hero">
         <div className="admin-dashboard-hero__glow" aria-hidden="true" />
         <div className="admin-dashboard-hero__content">
-          <div className="admin-dashboard-hero__eyebrow"><span /> Workspace overview</div>
+          <div className="admin-dashboard-hero__eyebrow">Workspace overview</div>
           <h1>Good to see you, <em>{user?.githubLogin || "administrator"}</em>.</h1>
           <p>Shape the work people discover. Keep your projects clear, current and ready to share.</p>
           <div className="admin-dashboard-hero__actions">
